@@ -7,7 +7,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="@string/app_name"
+        android:label="BB+ ModLoader"
         android:theme="@style/Theme.Material3.DayNight.NoActionBar">
         <activity
             android:name=".MainActivity"
