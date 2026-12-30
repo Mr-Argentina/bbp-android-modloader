@@ -18,14 +18,17 @@ class MainActivity : Activity() {
     private lateinit var profilesDir: File
     private var activeProfileName = "Default"
 
+    private lateinit var statusText: TextView
+    private lateinit var profileInfo: TextView
+    private lateinit var btnPlay: Button
+    private var missingDialog: AlertDialog? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         profilesDir = File(filesDir, "profiles")
         if (!profilesDir.exists()) profilesDir.mkdirs()
         ensureProfileExists("Default")
-
-        val isInstalled = isTargetAppInstalled(targetPackage)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -45,17 +48,12 @@ class MainActivity : Activity() {
             }
         }
 
-        val statusText = TextView(this).apply {
-            text = if (isInstalled) {
-                getString(R.string.status_detected, targetPackage)
-            } else {
-                getString(R.string.status_missing, targetPackage)
-            }
+        statusText = TextView(this).apply {
             textSize = 16f
             setPadding(0, 0, 0, 24)
         }
 
-        val profileInfo = TextView(this).apply {
+        profileInfo = TextView(this).apply {
             text = getProfileStatusText(activeProfileName)
             textSize = 14f
             setPadding(0, 0, 0, 24)
@@ -76,7 +74,7 @@ class MainActivity : Activity() {
             }
         }
 
-        val btnPlay = Button(this).apply {
+        btnPlay = Button(this).apply {
             text = getString(R.string.btn_play)
             setOnClickListener {
                 if (!isTargetAppInstalled(targetPackage)) {
@@ -111,14 +109,26 @@ class MainActivity : Activity() {
         root.addView(btnPlay)
 
         setContentView(ScrollView(this).apply { addView(root) })
+    }
 
-        if (!isInstalled) {
-            showMissingGameDialog()
+    override fun onResume() {
+        super.onResume()
+        val isInstalled = isTargetAppInstalled(targetPackage)
+        btnPlay.isEnabled = isInstalled
+
+        if (isInstalled) {
+            statusText.text = getString(R.string.status_detected, targetPackage)
+            missingDialog?.dismiss()
+        } else {
+            statusText.text = getString(R.string.status_missing, targetPackage)
+            if (missingDialog?.isShowing != true) {
+                showMissingGameDialog()
+            }
         }
     }
 
     private fun showMissingGameDialog() {
-        AlertDialog.Builder(this)
+        missingDialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.error_title))
             .setMessage(getString(R.string.error_missing_game))
             .setCancelable(false)
