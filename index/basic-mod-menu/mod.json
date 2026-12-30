@@ -3,6 +3,17 @@
   "name": "Basic Mod Menu",
   "author": "Mr-Argentina",
   "version": "1.0.0",
+  "created_at": "30/12/2026",
   "description": "An essential in-game mod menu for Baldi's Basics Plus with speed, stamina, and character controls.",
-  "file": "basic_mod_menu.bbpaml"
+  "source_code": "https://github.com/Mr-Argentina/basic-mod-menu",
+  "website": "",
+  "file": "basic_mod_menu.bbpaml",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "date": "30/12/2026",
+      "file": "basic_mod_menu.bbpaml",
+      "changelog": "Initial release with speed, stamina, and Baldi controls."
+    }
+  ]
 }
