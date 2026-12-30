@@ -404,7 +404,7 @@ class MainActivity : Activity() {
                             val item = itemsArray.getJSONObject(i)
                             if (item.getString("type") == "dir") {
                                 val folderName = item.getString("name")
-                                val rawBase = "https://raw.githubusercontent.com/$githubRepo/main/index/@folderName"
+                                val rawBase = "https://raw.githubusercontent.com/$githubRepo/main/index/$folderName"
                                 try {
                                     val modJsonText = URL("$rawBase/mod.json").readText()
                                     val modObj = JSONObject(modJsonText)
