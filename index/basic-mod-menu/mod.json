@@ -1,0 +1,10 @@
+{
+  "id": "basic_mod_menu",
+  "name": "Basic Mod Menu",
+  "author": "Mr-Argentina",
+  "version": "1.0.0",
+  "description": "An essential in-game mod menu for Baldi's Basics Plus with speed, stamina, and character controls.",
+  "entry": "main.lua",
+  "native_lib": "",
+  "assets_dir": "assets"
+}
