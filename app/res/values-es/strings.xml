@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">BB+ ModLoader</string>
+    <string name="status_detected">Estado: Juego base detectado (%1$s)</string>
+    <string name="status_missing">Estado: No se encontró %1$s instalado</string>
+    <string name="btn_new_profile">Crear Perfil Nuevo (Prueba)</string>
+    <string name="btn_play">Jugar con Mods</string>
+    <string name="toast_profile_created">Perfil creado: %1$s</string>
+    <string name="toast_save_imported">Guardado inicial importado y bloqueado para este perfil</string>
+    <string name="toast_starting_profile">Iniciando con el progreso propio de %1$s</string>
+    <string name="error_title">ERROR</string>
+    <string name="error_missing_game">Parece que no tienes Baldi\'s Basics Plus instalado, asegúrese de tener el port exacto bbp.android.port al tocar el botón "IR"</string>
+    <string name="btn_go">IR</string>
+    <string name="btn_close">Cerrar</string>
+    <string name="profile_info">Perfil activo: %1$s\nEstado de guardado: %2$s</string>
+    <string name="save_locked">Progreso propio con mods (Bloqueado)</string>
+    <string name="save_ready">Listo para importar partida original</string>
+</resources>
