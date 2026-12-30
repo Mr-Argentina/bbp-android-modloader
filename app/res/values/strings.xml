@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">BB+ ModLoader</string>
+    <string name="status_detected">Status: Base game detected (%1$s)</string>
+    <string name="status_missing">Status: %1$s not found installed</string>
+    <string name="btn_new_profile">Create New Profile (Test)</string>
+    <string name="btn_play">Play with Mods</string>
+    <string name="toast_profile_created">Profile created: %1$s</string>
+    <string name="toast_save_imported">Initial save imported and locked for this profile</string>
+    <string name="toast_starting_profile">Starting with %1$s custom save progress</string>
+    <string name="error_title">ERROR</string>
+    <string name="error_missing_game">It looks like you do not have Baldi\'s Basics Plus installed, please make sure you have the exact port bbp.android.port by tapping the "GO" button</string>
+    <string name="btn_go">GO</string>
+    <string name="btn_close">Close</string>
+    <string name="profile_info">Active profile: %1$s\nSave status: %2$s</string>
+    <string name="save_locked">Modded progress (Locked)</string>
+    <string name="save_ready">Ready to import original save</string>
 </resources>
