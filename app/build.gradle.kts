@@ -4,15 +4,19 @@ plugins {
 }
 
 android {
-    namespace = "com.bbplus.modloader"
+    namespace = "com.mrargentina.bbpmodload"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.bbplus.modloader"
+        applicationId = "com.mrargentina.bbpmodload"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0-alpha"
+
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
     }
 
     buildTypes {
