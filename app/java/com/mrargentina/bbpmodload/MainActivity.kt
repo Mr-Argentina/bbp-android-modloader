@@ -14,7 +14,7 @@ import java.io.File
 class MainActivity : Activity() {
 
     private val targetPackage = "bbp.android.port"
-    private val portUrl = "https://chenqingmua.itch.io/0147"
+    private val portUrl = "https://itch.io"
     private lateinit var profilesDir: File
     private var activeProfileName = "Default"
 
@@ -33,17 +33,23 @@ class MainActivity : Activity() {
             gravity = Gravity.TOP
         }
 
-        val title = TextView(this).apply {
-            text = "BB+ ModLoader"
-            textSize = 26f
-            setPadding(0, 0, 0, 16)
+        val banner = ImageView(this).apply {
+            setImageResource(R.drawable.title_banner)
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 32
+            }
         }
 
         val statusText = TextView(this).apply {
             text = if (isInstalled) {
-                "Estado: Juego base detectado ($targetPackage)"
+                getString(R.string.status_detected, targetPackage)
             } else {
-                "Estado: No se encontró $targetPackage instalado"
+                getString(R.string.status_missing, targetPackage)
             }
             textSize = 16f
             setPadding(0, 0, 0, 24)
@@ -56,18 +62,22 @@ class MainActivity : Activity() {
         }
 
         val btnNewProfile = Button(this).apply {
-            text = "Crear Perfil Nuevo (Prueba)"
+            text = getString(R.string.btn_new_profile)
             setOnClickListener {
                 val newName = "Perfil_${System.currentTimeMillis() % 1000}"
                 ensureProfileExists(newName)
                 activeProfileName = newName
                 profileInfo.text = getProfileStatusText(activeProfileName)
-                Toast.makeText(this@MainActivity, "Perfil creado: $newName", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.toast_profile_created, newName),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
 
         val btnPlay = Button(this).apply {
-            text = "Jugar con Mods"
+            text = getString(R.string.btn_play)
             setOnClickListener {
                 if (!isTargetAppInstalled(targetPackage)) {
                     showMissingGameDialog()
@@ -81,20 +91,20 @@ class MainActivity : Activity() {
                     profileInfo.text = getProfileStatusText(activeProfileName)
                     Toast.makeText(
                         this@MainActivity,
-                        "Guardado inicial importado y bloqueado para este perfil",
+                        getString(R.string.toast_save_imported),
                         Toast.LENGTH_LONG
                     ).show()
                 } else {
                     Toast.makeText(
                         this@MainActivity,
-                        "Iniciando con el progreso propio de $activeProfileName",
+                        getString(R.string.toast_starting_profile, activeProfileName),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             }
         }
 
-        root.addView(title)
+        root.addView(banner)
         root.addView(statusText)
         root.addView(profileInfo)
         root.addView(btnNewProfile)
@@ -109,14 +119,14 @@ class MainActivity : Activity() {
 
     private fun showMissingGameDialog() {
         AlertDialog.Builder(this)
-            .setTitle("ERROR")
-            .setMessage("Parece que no tienes Baldi's Basics Plus instalado, asegúrese de tener el port exacto bbp.android.port al tocar el botón \"IR\"")
+            .setTitle(getString(R.string.error_title))
+            .setMessage(getString(R.string.error_missing_game))
             .setCancelable(false)
-            .setPositiveButton("IR") { _, _ ->
+            .setPositiveButton(getString(R.string.btn_go)) { _, _ ->
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(portUrl))
                 startActivity(intent)
             }
-            .setNegativeButton("Cerrar", null)
+            .setNegativeButton(getString(R.string.btn_close), null)
             .show()
     }
 
@@ -156,7 +166,7 @@ class MainActivity : Activity() {
     private fun getProfileStatusText(name: String): String {
         val config = loadProfileConfig(name)
         val imported = config.optBoolean("save_imported", false)
-        return "Perfil activo: $name\n" +
-               "Estado de guardado: " + if (imported) "Progreso propio con mods (Bloqueado)" else "Listo para importar partida original"
+        val stateLabel = if (imported) getString(R.string.save_locked) else getString(R.string.save_ready)
+        return getString(R.string.profile_info, name, stateLabel)
     }
 }
