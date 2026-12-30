@@ -1,4 +1,4 @@
-name: Build BB+ Mod Loader APK
+name: Build BB+ ModLoader APK
 
 on:
   push:
@@ -18,16 +18,32 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Decode Keystore if available
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Build Signed Release APK
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease
+
+      - name: Build Debug APK (Fallback)
+        if: env.KEYSTORE_BASE64 == ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: gradle assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BBPlus-ModLoader-Debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: BBPlus-ModLoader-APK
+          path: app/build/outputs/apk/*/*.apk
