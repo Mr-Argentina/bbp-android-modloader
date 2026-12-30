@@ -21,102 +21,89 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        try {
-            profilesDir = File(filesDir, "profiles")
-            if (!profilesDir.exists()) profilesDir.mkdirs()
-            ensureProfileExists("Default")
+        profilesDir = File(filesDir, "profiles")
+        if (!profilesDir.exists()) profilesDir.mkdirs()
+        ensureProfileExists("Default")
 
-            val isInstalled = isTargetAppInstalled(targetPackage)
+        val isInstalled = isTargetAppInstalled(targetPackage)
 
-            val root = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(48, 64, 48, 48)
-                gravity = Gravity.TOP
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 64, 48, 48)
+            gravity = Gravity.TOP
+        }
+
+        val title = TextView(this).apply {
+            text = "BB+ ModLoader"
+            textSize = 26f
+            setPadding(0, 0, 0, 16)
+        }
+
+        val statusText = TextView(this).apply {
+            text = if (isInstalled) {
+                "Estado: Juego base detectado ($targetPackage)"
+            } else {
+                "Estado: No se encontró $targetPackage instalado"
             }
+            textSize = 16f
+            setPadding(0, 0, 0, 24)
+        }
 
-            val banner = ImageView(this).apply {
-                setImageResource(R.drawable.title_banner)
-                adjustViewBounds = true
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = 32
+        val profileInfo = TextView(this).apply {
+            text = getProfileStatusText(activeProfileName)
+            textSize = 14f
+            setPadding(0, 0, 0, 24)
+        }
+
+        val btnNewProfile = Button(this).apply {
+            text = "Crear Perfil Nuevo (Prueba)"
+            setOnClickListener {
+                val newName = "Perfil_${System.currentTimeMillis() % 1000}"
+                ensureProfileExists(newName)
+                activeProfileName = newName
+                profileInfo.text = getProfileStatusText(activeProfileName)
+                Toast.makeText(this@MainActivity, "Perfil creado: $newName", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val btnPlay = Button(this).apply {
+            text = "Jugar con Mods"
+            setOnClickListener {
+                if (!isTargetAppInstalled(targetPackage)) {
+                    showMissingGameDialog()
+                    return@setOnClickListener
                 }
-            }
 
-            val statusText = TextView(this).apply {
-                text = if (isInstalled) {
-                    "Estado: Juego base detectado ($targetPackage)"
-                } else {
-                    "Estado: No se encontró $targetPackage instalado"
-                }
-                textSize = 16f
-                setPadding(0, 0, 0, 24)
-            }
-
-            val profileInfo = TextView(this).apply {
-                text = getProfileStatusText(activeProfileName)
-                textSize = 14f
-                setPadding(0, 0, 0, 24)
-            }
-
-            val btnNewProfile = Button(this).apply {
-                text = "Crear Perfil Nuevo (Prueba)"
-                setOnClickListener {
-                    val newName = "Perfil_${System.currentTimeMillis() % 1000}"
-                    ensureProfileExists(newName)
-                    activeProfileName = newName
+                val config = loadProfileConfig(activeProfileName)
+                if (!config.optBoolean("save_imported", false)) {
+                    config.put("save_imported", true)
+                    saveProfileConfig(activeProfileName, config)
                     profileInfo.text = getProfileStatusText(activeProfileName)
-                    Toast.makeText(this@MainActivity, "Perfil creado: $newName", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Guardado inicial importado y bloqueado para este perfil",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Iniciando con el progreso propio de $activeProfileName",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
+        }
 
-            val btnPlay = Button(this).apply {
-                text = "Jugar con Mods"
-                setOnClickListener {
-                    if (!isTargetAppInstalled(targetPackage)) {
-                        showMissingGameDialog()
-                        return@setOnClickListener
-                    }
+        root.addView(title)
+        root.addView(statusText)
+        root.addView(profileInfo)
+        root.addView(btnNewProfile)
+        root.addView(btnPlay)
 
-                    val config = loadProfileConfig(activeProfileName)
-                    if (!config.optBoolean("save_imported", false)) {
-                        config.put("save_imported", true)
-                        saveProfileConfig(activeProfileName, config)
-                        profileInfo.text = getProfileStatusText(activeProfileName)
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Guardado inicial importado y bloqueado para este perfil",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Iniciando con el progreso propio de $activeProfileName",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            }
+        setContentView(ScrollView(this).apply { addView(root) })
 
-            root.addView(banner)
-            root.addView(statusText)
-            root.addView(profileInfo)
-            root.addView(btnNewProfile)
-            root.addView(btnPlay)
-
-            setContentView(ScrollView(this).apply { addView(root) })
-
-            if (!isInstalled) {
-                showMissingGameDialog()
-            }
-        } catch (e: Exception) {
-            val errorView = TextView(this).apply {
-                text = "Error exacto:\n${e.stackTraceToString()}"
-                setPadding(32, 32, 32, 32)
-            }
-            setContentView(ScrollView(this).apply { addView(errorView) })
+        if (!isInstalled) {
+            showMissingGameDialog()
         }
     }
 
