@@ -14,7 +14,7 @@ import java.io.File
 class MainActivity : Activity() {
 
     private val targetPackage = "bbp.android.port"
-    private val portUrl = "https://itch.io"
+    private val portUrl = "https://chenqingmua.itch.io/0147"
     private lateinit var profilesDir: File
     private var activeProfileName = "Default"
 
