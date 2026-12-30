@@ -322,6 +322,7 @@ class MainActivity : Activity() {
                                     if (!modObj.has("download_url")) {
                                         modObj.put("download_url", "$rawBase/$fileName")
                                     }
+                                    modObj.put("raw_base_url", rawBase)
                                     loadedMods.add(modObj)
                                 } catch (_: Exception) { }
                             }
