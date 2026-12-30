@@ -13,6 +13,7 @@ import android.widget.*
 import androidx.documentfile.provider.DocumentFile
 import org.json.JSONObject
 import java.io.File
+import java.net.URL
 
 fun MainActivity.createProfileCard(profileName: String): RelativeLayout {
     val card = RelativeLayout(this).apply {
@@ -155,7 +156,7 @@ fun MainActivity.createIndexModCard(mod: JSONObject): LinearLayout {
                                 val destDir = File(File(profilesDir, chosenProfile), "mods")
                                 if (!destDir.exists()) destDir.mkdirs()
                                 val destFile = File(destDir, fileName)
-                                java.net.URL(downloadUrl).openStream().use { input ->
+                                URL(downloadUrl).openStream().use { input ->
                                     destFile.outputStream().use { output -> input.copyTo(output) }
                                 }
                                 runOnUiThread {
@@ -174,25 +175,6 @@ fun MainActivity.createIndexModCard(mod: JSONObject): LinearLayout {
 
         titleRow.addView(titleView)
         titleRow.addView(btnInstall)
-
-        val authorView = TextView(this@createIndexModCard).apply {
-            text = "Por $author  •  $fileName"
-            textSize = 12f
-            setTextColor(Color.parseColor("#777777"))
-            setPadding(0, 4, 0, 12)
-        }
-
-        val descView = TextView(this@createIndexModCard).apply {
-            text = desc
-            textSize = 14f
-            setTextColor(Color.parseColor("#333333"))
-        }
-
-        addView(titleRow)
-        addView(authorView)
-        addView(descView)
-    }
-}
 
         val authorView = TextView(this@createIndexModCard).apply {
             text = "Por $author  •  $fileName"
@@ -423,8 +405,12 @@ fun MainActivity.launchProfile(profileName: String) {
             }
             .show()
     } else {
+        val modsPath = File(File(profilesDir, profileName), "mods").absolutePath
+        val savesPath = File(File(profilesDir, profileName), "saves").absolutePath
+        NativeBridge.initLoader(modsPath, savesPath)
+
         val hasSave = config.optBoolean("save_imported", false)
-        val msg = if (hasSave) "Iniciando $profileName con su progreso guardado..." else "Iniciando $profileName..."
+        val msg = if (hasSave) "Iniciando $profileName con su progreso y mods..." else "Iniciando $profileName con mods..."
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 }
