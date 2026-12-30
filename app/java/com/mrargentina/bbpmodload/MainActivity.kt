@@ -1,17 +1,17 @@
 package com.mrargentina.bbpmodload
 
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.io.File
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
     private val targetPackage = "bbp.android.port"
     private val portUrl = "https://chenqingmua.itch.io/0147"
@@ -22,8 +22,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         try {
-            val baseDir = getExternalFilesDir(null) ?: filesDir
-            profilesDir = File(baseDir, "profiles")
+            profilesDir = File(filesDir, "profiles")
             if (!profilesDir.exists()) profilesDir.mkdirs()
             ensureProfileExists("Default")
 
@@ -35,10 +34,15 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.TOP
             }
 
-            val title = TextView(this).apply {
-                text = "BB+ ModLoader"
-                textSize = 26f
-                setPadding(0, 0, 0, 16)
+            val banner = ImageView(this).apply {
+                setImageResource(R.drawable.title_banner)
+                adjustViewBounds = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = 32
+                }
             }
 
             val statusText = TextView(this).apply {
@@ -47,8 +51,8 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     "Estado: No se encontró $targetPackage instalado"
                 }
-                textSize = 15f
-                setPadding(0, 0, 0, 32)
+                textSize = 16f
+                setPadding(0, 0, 0, 24)
             }
 
             val profileInfo = TextView(this).apply {
@@ -96,20 +100,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            root.addView(title)
+            root.addView(banner)
             root.addView(statusText)
             root.addView(profileInfo)
             root.addView(btnNewProfile)
             root.addView(btnPlay)
 
-            setContentView(root)
+            setContentView(ScrollView(this).apply { addView(root) })
 
             if (!isInstalled) {
                 showMissingGameDialog()
             }
         } catch (e: Exception) {
             val errorView = TextView(this).apply {
-                text = "Error al iniciar:\n${e.stackTraceToString()}"
+                text = "Error exacto:\n${e.stackTraceToString()}"
                 setPadding(32, 32, 32, 32)
             }
             setContentView(ScrollView(this).apply { addView(errorView) })
