@@ -389,7 +389,7 @@ class MainActivity : Activity() {
 
             Thread {
                 try {
-                    val apiUrl = URL("https://github.com")
+                    val apiUrl = URL("https://api.github.com/repos/$githubRepo/contents/index")
                     val conn = apiUrl.openConnection() as HttpURLConnection
                     conn.setRequestProperty("Accept", "application/vnd.github.v3+json")
                     conn.setRequestProperty("User-Agent", "BBPlus-ModLoader")
@@ -404,7 +404,7 @@ class MainActivity : Activity() {
                             val item = itemsArray.getJSONObject(i)
                             if (item.getString("type") == "dir") {
                                 val folderName = item.getString("name")
-                                val rawBase = "https://githubusercontent.com"
+                                val rawBase = "https://raw.githubusercontent.com/$githubRepo/main/index/@folderName"
                                 try {
                                     val modJsonText = URL("$rawBase/mod.json").readText()
                                     val modObj = JSONObject(modJsonText)
@@ -552,7 +552,7 @@ class MainActivity : Activity() {
 
             Thread {
                 try {
-                    val apiUrl = URL("https://github.com")
+                    val apiUrl = URL("https://api.github.com/repos/$githubRepo/contents/news")
                     val conn = apiUrl.openConnection() as HttpURLConnection
                     conn.setRequestProperty("Accept", "application/vnd.github.v3+json")
                     conn.setRequestProperty("User-Agent", "BBPlus-ModLoader")
