@@ -3,53 +3,53 @@
 </p>
 
 <p align="center">
-  Un launcher y cargador de mods externo y de código abierto para el port no oficial de <strong>Baldi's Basics Plus</strong> en Android (<code>bbp.android.port</code>), inspirado en proyectos como <em>Starlight</em> y <em>Geode</em>.
+  An external, open-source launcher and mod loader for the unofficial <strong>Baldi's Basics Plus</strong> Android port (<code>bbp.android.port</code>), inspired by projects like <em>Starlight</em> and <em>Geode</em>.
 </p>
 
-> ⚠️ **Aviso importante:** Este proyecto **no incluye** archivos, recursos ni código del juego original. Para utilizar **BB+ ModLoader**, debes tener instalado previamente el juego base por tu cuenta.
+> ⚠️ **Important Notice:** This project **does not include** any original game files, assets, or source code. To use **BB+ ModLoader**, you must already have the base game installed on your device.
 
 ---
 
-## ✨ Características principales (Planificadas y en desarrollo)
-* **Sin modificar el APK original:** Ejecuta el juego base desde un entorno independiente sin alterar ni dañar la instalación original.
-* **Perfiles de mods independientes:** Crea y administra múltiples perfiles con sus propias configuraciones de mods activados o desactivados.
-* **Importación única de progreso (*One-Time Save Import*):** Importa tu partida guardada limpia la primera vez que inicias un perfil y congela la sincronización para evitar que los mods corrompan tu progreso original.
-* **Index de mods integrado:** Explora, descarga e instala mods creados por la comunidad directamente desde la aplicación.
-* **Compatibilidad universal:** Soporte pensado para dispositivos `arm64-v8a` y `armeabi-v7a`.
+## ✨ Key Features (Planned & In Development)
+* **No APK Modification:** Launches the base game inside an isolated environment without altering or corrupting the original installation.
+* **Independent Mod Profiles:** Create and manage multiple profiles, each with its own enabled or disabled `.bbpaml` mod list.
+* **One-Time Save Import:** Imports your clean save progress the first time you launch a profile and freezes synchronization afterward so mods never corrupt your original save data.
+* **Built-in Mod Index:** Browse, download, and install community-made `.bbpaml` mods directly inside the app.
+* **Universal Compatibility:** Built for both `arm64-v8a` and `armeabi-v7a` Android devices.
 
 ---
 
-## 📋 Requisitos
-1. Dispositivo con **Android 8.0 (API 26)** o superior.
-2. Tener instalado el port de **Baldi's Basics Plus** para Android con el nombre de paquete exacto:
+## 📋 Requirements
+1. A device running **Android 8.0 (API 26)** or higher.
+2. The unofficial **Baldi's Basics Plus** Android port installed with the exact package name:
    ```text
    bbp.android.port
    ```
-   *(Puedes encontrarlo en la [página oficial del port en itch.io](https://chenqingmua.itch.io/0147)).*
+   *(Available on the [official port page on itch.io](https://chenqingmua.itch.io/0147)).*
 
 ---
 
-## ⚠️ Compatibilidad de Mods
-Debido a que la versión de Android está compilada bajo **IL2CPP** en lugar de Mono:
+## ⚠️ Mod Compatibility
+Because the Android port is compiled with **IL2CPP** instead of Mono:
 
-* **❌ No compatible:** Mods de PC descargados de GameBanana compilados para **BepInEx 5** (`.dll`) o AssetBundles exclusivos de Windows.
-* **✅ Compatible:** Mods creados o porteados específicamente para el formato nativo de **BB+ ModLoader**.
-
----
-
-## 🚀 Estado del Proyecto
-* **Fase 1:** Estructura base del launcher, detección del paquete `bbp.android.port`, alerta de juego faltante y sistema inicial de perfiles.
-* **Fase 2:** Importación de partidas guardadas mediante *Storage Access Framework (SAF)* y gestor visual de mods locales.
-* **Fase 3:** Motor de virtualización e inyección nativa (`libbaldiloader.so`) para ejecutar mods en tiempo real.
-* **Fase 4:** Conexión con el **Index** oficial de mods en GitHub y página web en Netlify.
+* **❌ Not Compatible:** PC mods downloaded from GameBanana compiled for **BepInEx 5** (`.dll`) or Windows-exclusive AssetBundles.
+* **✅ Compatible:** Mods built or ported specifically for **BB+ ModLoader** (`.bbpaml` format).
 
 ---
 
-## 🤝 Contribuciones y Código Abierto
-Este repositorio es de código abierto. Si deseas reportar un error, sugerir una mejora o compartir mods compatibles cuando el cargador esté listo, puedes abrir un **Issue** o enviar un **Pull Request**.
+## 🚀 Project Roadmap
+* **Phase 1:** Core launcher structure, `bbp.android.port` package detection, missing-game alert, and basic profile system.
+* **Phase 2:** One-time save import via *Storage Access Framework (SAF)*, visual `.bbpaml` mod manager, and live GitHub Index & News tabs.
+* **Phase 3:** Sandboxed execution and native C++ injection engine (`libbbpaml.so`) to run mods in real time.
+* **Phase 4:** Official web portal hosted on Netlify and expanded modding API.
 
 ---
 
-## ⚖️ Créditos y Descargo de Responsabilidad
-* **Baldi's Basics Plus** es propiedad intelectual de **Basically, Games! (mystman12)**.
-* **BB+ ModLoader** es un proyecto independiente hecho por fans sin fines de lucro y no está afiliado ni respaldado por Basically, Games!.
+## 🤝 Contributing & Open Source
+This repository is open source. If you want to report a bug, suggest a feature, or submit compatible `.bbpaml` mods to the Index, feel free to open an **Issue** or reach out via our official community channels.
+
+---
+
+## ⚖️ Credits & Disclaimer
+* **Baldi's Basics Plus** is the intellectual property of **Basically, Games! (mystman12)**.
+* **BB+ ModLoader** is an independent, non-profit fan project and is not affiliated with or endorsed by Basically, Games!.
