@@ -130,7 +130,7 @@ fun MainActivity.createIndexModCard(mod: JSONObject): LinearLayout {
         }
 
         val btnInstall = Button(this@createIndexModCard).apply {
-            text = "Descargar"
+            text = "Instalar"
             isAllCaps = false
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
@@ -140,16 +140,59 @@ fun MainActivity.createIndexModCard(mod: JSONObject): LinearLayout {
                 setColor(Color.parseColor("#E8C547"))
             }
             setOnClickListener {
-                if (downloadUrl.isNotEmpty()) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
-                } else {
+                if (downloadUrl.isEmpty()) {
                     Toast.makeText(this@createIndexModCard, "Archivo .bbpaml no encontrado", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
                 }
+                val profiles = profilesDir.listFiles()?.filter { it.isDirectory }?.map { it.name }?.sorted()?.toTypedArray() ?: arrayOf("Default")
+                AlertDialog.Builder(this@createIndexModCard)
+                    .setTitle("Instalar $name en perfil:")
+                    .setItems(profiles) { _, which ->
+                        val chosenProfile = profiles[which]
+                        Toast.makeText(this@createIndexModCard, "Descargando $fileName...", Toast.LENGTH_SHORT).show()
+                        Thread {
+                            try {
+                                val destDir = File(File(profilesDir, chosenProfile), "mods")
+                                if (!destDir.exists()) destDir.mkdirs()
+                                val destFile = File(destDir, fileName)
+                                java.net.URL(downloadUrl).openStream().use { input ->
+                                    destFile.outputStream().use { output -> input.copyTo(output) }
+                                }
+                                runOnUiThread {
+                                    Toast.makeText(this@createIndexModCard, "Instalado en $chosenProfile!", Toast.LENGTH_LONG).show()
+                                }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    Toast.makeText(this@createIndexModCard, "Error al descargar: ${e.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }.start()
+                    }
+                    .show()
             }
         }
 
         titleRow.addView(titleView)
         titleRow.addView(btnInstall)
+
+        val authorView = TextView(this@createIndexModCard).apply {
+            text = "Por $author  •  $fileName"
+            textSize = 12f
+            setTextColor(Color.parseColor("#777777"))
+            setPadding(0, 4, 0, 12)
+        }
+
+        val descView = TextView(this@createIndexModCard).apply {
+            text = desc
+            textSize = 14f
+            setTextColor(Color.parseColor("#333333"))
+        }
+
+        addView(titleRow)
+        addView(authorView)
+        addView(descView)
+    }
+}
 
         val authorView = TextView(this@createIndexModCard).apply {
             text = "Por $author  •  $fileName"
