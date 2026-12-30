@@ -381,13 +381,10 @@ fun MainActivity.launchProfile(profileName: String) {
             }
             .show()
     } else {
-        val modsPath = File(File(profilesDir, profileName), "mods").absolutePath
-        val savesPath = File(File(profilesDir, profileName), "saves").absolutePath
-        NativeBridge.initLoader(modsPath, savesPath)
-
-        val hasSave = config.optBoolean("save_imported", false)
-        val msg = if (hasSave) "Iniciando $profileName con su progreso y mods..." else "Iniciando $profileName con mods..."
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        val intent = Intent(this, GameActivity::class.java).apply {
+            putExtra("profile_name", profileName)
+        }
+        startActivity(intent)
     }
 }
 
