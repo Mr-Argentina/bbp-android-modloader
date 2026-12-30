@@ -89,7 +89,7 @@ class MainActivity : Activity() {
             elevation = 16f
         }
 
-        navHome = createNavItem("★", "Hogar", 0)
+        navHome = createNavItem("🏠", "Hogar", 0)
         navMods = createNavItem("🧩", "Mods", 1)
         navNews = createNavItem("📰", "Noticias", 2)
 
@@ -840,6 +840,176 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == safRequestCode) {
+            val profileName = pendingProfileForSave ?: return
+            val config = loadProfileConfig(profileName)
+
+            if (resultCode == RESULT_OK && data?.data != null) {
+                val pickedDir = DocumentFile.fromTreeUri(this, data.data!!)
+                val destSavesDir = File(File(profilesDir, profileName), "saves")
+                if (!destSavesDir.exists()) destSavesDir.mkdirs()
+
+                var copiedFiles = 0
+                pickedDir?.listFiles()?.forEach { docFile ->
+                    if (docFile.isFile && docFile.name != null) {
+                        val outFile = File(destSavesDir, docFile.name!!)
+                        contentResolver.openInputStream(docFile.uri)?.use { input ->
+                            outFile.outputStream().use { output ->
+                                input.copyTo(output)
+                                copiedFiles++
+                            }
+                        }
+                    }
+                }
+
+                config.put("save_prompt_shown", true)
+                config.put("save_imported", copiedFiles > 0)
+                saveProfileConfig(profileName, config)
+
+                val feedback = if (copiedFiles > 0) {
+                    "Progreso importado ($copiedFiles archivos) y bloqueado para $profileName."
+                } else {
+                    "No se encontraron archivos de guardado en la carpeta."
+                }
+                Toast.makeText(this, feedback, Toast.LENGTH_LONG).show()
+            } else {
+                config.put("save_prompt_shown", true)
+                config.put("save_imported", false)
+                saveProfileConfig(profileName, config)
+                Toast.makeText(this, "Importación cancelada para $profileName.", Toast.LENGTH_SHORT).show()
+            }
+            pendingProfileForSave = null
+        }
+
+        if (requestCode == importModRequestCode && resultCode == RESULT_OK && data?.data != null) {
+            val profileName = editingProfileName ?: return
+            val uri = data.data!!
+            val docFile = DocumentFile.fromSingleUri(this, uri)
+            val fileName = docFile?.name ?: "mod_${System.currentTimeMillis()}.bbpaml"
+
+            if (!fileName.endsWith(".bbpaml")) {
+                Toast.makeText(this, "Selecciona un archivo válido con extensión .bbpaml", Toast.LENGTH_LONG).show()
+                return
+            }
+
+            val destFile = File(File(File(profilesDir, profileName), "mods"), fileName)
+            contentResolver.openInputStream(uri)?.use { input ->
+                destFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            Toast.makeText(this, "Mod instalado en $profileName: $fileName", Toast.LENGTH_SHORT).show()
+            showEditProfileDialog(profileName)
+        }
+    }
+
+    private fun showMissingGameDialog() {
+        missingDialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.error_title))
+            .setMessage(getString(R.string.error_missing_game))
+            .setCancelable(false)
+            .setPositiveButton(getString(R.string.btn_go)) { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portUrl)))
+            }
+            .setNegativeButton(getString(R.string.btn_close), null)
+            .show()
+    }
+
+    private fun isTargetAppInstalled(pkg: String): Boolean {
+        return try {
+            packageManager.getPackageInfo(pkg, 0)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    private fun ensureProfileExists(name: String) {
+        val dir = File(profilesDir, name)
+        if (!dir.exists()) {
+            dir.mkdirs()
+            File(dir, "mods").mkdirs()
+            File(dir, "saves").mkdirs()
+            val initialConfig = JSONObject().apply {
+                put("profile_name", name)
+                put("save_imported", false)
+                put("save_prompt_shown", false)
+            }
+            File(dir, "profile.json").writeText(initialConfig.toString(2))
+        }
+    }
+
+    private fun loadProfileConfig(name: String): JSONObject {
+        val file = File(File(profilesDir, name), "profile.json")
+        return if (file.exists()) JSONObject(file.readText()) else JSONObject()
+    }
+
+    private fun saveProfileConfig(name: String, json: JSONObject) {
+        val file = File(File(profilesDir, name), "profile.json")
+        file.writeText(json.toString(2))
+    }
+}
+    private fun launchProfile(profileName: String) {
+        if (!isTargetAppInstalled(targetPackage)) {
+            showMissingGameDialog()
+            return
+        }
+
+        val config = loadProfileConfig(profileName)
+        val promptShown = config.optBoolean("save_prompt_shown", false)
+
+        if (!promptShown) {
+            AlertDialog.Builder(this)
+                .setTitle("Importar progreso guardado")
+                .setMessage(
+                    "Se detectó la ruta de datos de Baldi's Basics Plus (/Android/data/bbp.android.port/files).\n\n" +
+                    "¿Deseas permitir cargar tu progreso guardado en el perfil \"$profileName\"?\n\n" +
+                    "⚠️ Aviso: Esta ventana solo aparecerá una única vez para este perfil."
+                )
+                .setCancelable(false)
+                .setPositiveButton("Permitir") { _, _ ->
+                    pendingProfileForSave = profileName
+                    openSafForBaldiFiles()
+                }
+                .setNegativeButton("Rechazar") { _, _ ->
+                    config.put("save_prompt_shown", true)
+                    config.put("save_imported", false)
+                    saveProfileConfig(profileName, config)
+                    Toast.makeText(
+                        this,
+                        "Permiso rechazado. El perfil iniciará con partida nueva.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                .show()
+        } else {
+            val hasSave = config.optBoolean("save_imported", false)
+            val msg = if (hasSave) {
+                "Iniciando $profileName con su progreso guardado..."
+            } else {
+                "Iniciando $profileName (sin progreso importado)..."
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openSafForBaldiFiles() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            val initialUri = Uri.parse(
+                "content://com.android.externalstorage.documents/document/primary%3AAndroid%2Fdata%2Fbbp.android.port%2Ffiles"
+            )
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, safRequestCode)
+        } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo abrir el selector: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
