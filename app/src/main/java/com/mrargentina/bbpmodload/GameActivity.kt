@@ -3,6 +3,7 @@ package com.mrargentina.bbpmodload
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.res.AssetManager
 import android.content.res.Resources
 import android.os.Bundle
@@ -20,11 +21,11 @@ class GameActivity : Activity() {
     private var unityPlayerClass: Class<*>? = null
     private var gameResources: Resources? = null
     private var gameAssets: AssetManager? = null
+    private var targetAppInfo: ApplicationInfo? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Pantalla completa horizontal como Baldi's Basics Plus
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility = (
@@ -38,7 +39,6 @@ class GameActivity : Activity() {
         val modsPath = File(profileDir, "mods").absolutePath
         val savesPath = File(profileDir, "saves").absolutePath
 
-        // Inicializar puente nativo C++ con los mods y guardados del perfil
         NativeBridge.initLoader(modsPath, savesPath)
 
         try {
@@ -50,15 +50,27 @@ class GameActivity : Activity() {
 
     private fun launchExternalUnityGame(targetPkg: String) {
         val appInfo = packageManager.getApplicationInfo(targetPkg, 0)
+        targetAppInfo = appInfo
         val apkPath = appInfo.sourceDir
         val nativeLibDir = appInfo.nativeLibraryDir
 
-        // Cargar recursos y assets del APK original de Baldi's Basics Plus
-        val targetContext = createPackageContext(targetPkg, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
-        gameResources = targetContext.resources
-        gameAssets = targetContext.assets
+        // Crear AssetManager directo con la ruta del APK de Baldi's Basics Plus
+        val assetManager = AssetManager::class.java.newInstance()
+        val addAssetPath = AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+        addAssetPath.invoke(assetManager, apkPath)
 
-        // Cargar clases Java/Dex del juego instalado sin tocar su APK
+        // Agregar splits si el APK está dividido
+        appInfo.splitSourceDirs?.forEach { splitPath ->
+            addAssetPath.invoke(assetManager, splitPath)
+        }
+
+        gameAssets = assetManager
+        gameResources = Resources(
+            assetManager,
+            super.getResources().displayMetrics,
+            super.getResources().configuration
+        )
+
         val dexOutDir = File(cacheDir, "bbp_dex").apply { if (!exists()) mkdirs() }
         val gameClassLoader = DexClassLoader(
             apkPath,
@@ -67,7 +79,6 @@ class GameActivity : Activity() {
             classLoader
         )
 
-        // Cargar librerías nativas de Unity del port original
         val libsToLoad = listOf("main", "unity", "il2cpp")
         for (lib in libsToLoad) {
             val libFile = File(nativeLibDir, "lib$lib.so")
@@ -76,7 +87,6 @@ class GameActivity : Activity() {
             }
         }
 
-        // Instanciar com.unity3d.player.UnityPlayer usando el contexto hospedado
         unityPlayerClass = gameClassLoader.loadClass("com.unity3d.player.UnityPlayer")
         val constructor = unityPlayerClass!!.getConstructor(Context::class.java)
         unityPlayerInstance = constructor.newInstance(this)
@@ -90,6 +100,13 @@ class GameActivity : Activity() {
         unityPlayerClass!!.getMethod("requestFocus").invoke(unityPlayerInstance)
         unityPlayerClass!!.getMethod("windowFocusChanged", Boolean::class.javaPrimitiveType)
             .invoke(unityPlayerInstance, true)
+    }
+    override fun getPackageName(): String {
+        return if (targetAppInfo != null) "bbp.android.port" else super.getPackageName()
+    }
+
+    override fun getApplicationInfo(): ApplicationInfo {
+        return targetAppInfo ?: super.getApplicationInfo()
     }
 
     override fun getResources(): Resources {
@@ -131,7 +148,7 @@ class GameActivity : Activity() {
 
     private fun showCrashDetails(e: Exception) {
         val tv = TextView(this).apply {
-            text = "Error al iniciar Baldi's Basics Plus en el contenedor:\n\n${e.stackTraceToString()}"
+            text = "Error al iniciar Baldi's Basics Plus:\n\n${e.stackTraceToString()}"
             setPadding(36, 36, 36, 36)
             textSize = 13f
         }
