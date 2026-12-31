@@ -16,8 +16,9 @@ static bool g_freezeBaldi = false;
 static bool g_noClip = false;
 static float g_walkSpeed = 16.0f;
 static bool g_hooksInstalled = false;
+static int g_hookStatus = 0; // 0 = buscando, 1 = OK, -1 = no encontrado
 
-// Offsets exactos extraidos de tu dump.cs (BB+ v0.14.7 arm64-v8a)
+// Offsets de BB+ v0.14.7 (arm64-v8a)
 constexpr uintptr_t RVA_PLAYER_UPDATE   = 0x1604280;
 constexpr uintptr_t RVA_BALDI_GET_SPEED = 0x15D5C2C;
 
@@ -53,14 +54,15 @@ float hook_Baldi_get_Speed(void* instance) {
     return orig_Baldi_get_Speed ? orig_Baldi_get_Speed(instance) : 0.0f;
 }
 
-uintptr_t findLibraryBase(const char* libName) {
+// Busca la direccion base real (offset 00000000 en /proc/self/maps)
+uintptr_t findTrueLibraryBase(const char* libName) {
     FILE* fp = fopen("/proc/self/maps", "r");
     if (!fp) return 0;
 
     char line[512];
     uintptr_t baseAddr = 0;
     while (fgets(line, sizeof(line), fp)) {
-        if (strstr(line, libName) && strstr(line, "r-xp")) {
+        if (strstr(line, libName) && strstr(line, " 00000000 ")) {
             baseAddr = static_cast<uintptr_t>(strtoull(line, nullptr, 16));
             break;
         }
@@ -75,18 +77,17 @@ void installSafeA64Hooks() {
 
     uintptr_t il2cppBase = 0;
     for (int i = 0; i < 60; i++) {
-        il2cppBase = findLibraryBase("libil2cpp.so");
+        il2cppBase = findTrueLibraryBase("libil2cpp.so");
         if (il2cppBase != 0) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
 
     if (il2cppBase == 0) {
-        LOGE("No se encontro libil2cpp.so en memoria.");
+        g_hookStatus = -1;
         return;
     }
 
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
-    LOGE("libil2cpp.so base: 0x%lx -> Instalando A64HookFunction...", (unsigned long)il2cppBase);
 
 #if defined(__aarch64__)
     A64HookFunction(
@@ -99,7 +100,7 @@ void installSafeA64Hooks() {
         reinterpret_cast<void*>(hook_Baldi_get_Speed),
         reinterpret_cast<void**>(&orig_Baldi_get_Speed)
     );
-    LOGE("A64HookFunction instalado en PlayerMovement y Baldi!");
+    g_hookStatus = 1;
 #endif
 }
 
@@ -107,6 +108,11 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_mrargentina_bbpmodload_NativeBridge_initLoader(
         JNIEnv* env, jobject, jstring modsPath, jstring savesPath) {
     std::thread(installSafeA64Hooks).detach();
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_mrargentina_bbpmodload_NativeBridge_getHookStatus(JNIEnv* env, jobject) {
+    return g_hookStatus;
 }
 
 extern "C" JNIEXPORT void JNICALL
