@@ -274,6 +274,49 @@ fun MainActivity.showEditProfileDialog(profileName: String) {
         setPadding(40, 24, 40, 16)
     }
 
+    // Botón para cambiar el nombre del perfil
+    container.addView(Button(this).apply {
+        text = "✏️  Cambiar nombre del perfil"
+        isAllCaps = false
+        setOnClickListener {
+            val input = EditText(this@showEditProfileDialog).apply {
+                setText(profileName)
+                hint = "Nuevo nombre"
+            }
+            AlertDialog.Builder(this@showEditProfileDialog)
+                .setTitle("Renombrar perfil")
+                .setView(input)
+                .setPositiveButton("Guardar") { _, _ ->
+                    val raw = input.text.toString().trim().replace(Regex("[^a-zA-Z0-9_-]"), "")
+                    if (raw.isEmpty()) {
+                        Toast.makeText(this@showEditProfileDialog, "Nombre no válido", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    if (raw == profileName) return@setPositiveButton
+
+                    val oldDir = File(profilesDir, profileName)
+                    val newDir = File(profilesDir, raw)
+                    if (newDir.exists()) {
+                        Toast.makeText(this@showEditProfileDialog, "Ya existe un perfil con ese nombre", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+
+                    if (oldDir.renameTo(newDir)) {
+                        val cfg = loadProfileConfig(raw)
+                        cfg.put("profile_name", raw)
+                        saveProfileConfig(raw, cfg)
+                        renderHomeTab()
+                        Toast.makeText(this@showEditProfileDialog, "Perfil renombrado a $raw", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@showEditProfileDialog, "No se pudo renombrar la carpeta", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+        }
+    })
+
+    // Botón para instalar mod .bbpaml
     container.addView(Button(this).apply {
         text = "+  Instalar mod (.bbpaml)"
         isAllCaps = false
@@ -337,7 +380,7 @@ fun MainActivity.showEditProfileDialog(profileName: String) {
     }
 
     AlertDialog.Builder(this)
-        .setTitle("Mods de $profileName")
+        .setTitle("Editar $profileName")
         .setView(ScrollView(this).apply { addView(container) })
         .setPositiveButton("Listo", null)
         .show()
