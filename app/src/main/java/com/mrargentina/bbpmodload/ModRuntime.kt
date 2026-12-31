@@ -35,7 +35,6 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
             val entryScript = modMeta.optString("entry", "main.lua")
             val nativeLib = modMeta.optString("native_lib", "")
 
-            // Cargar librería nativa C++ del mod si existe para la arquitectura actual
             if (nativeLib.isNotEmpty()) {
                 val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
                 val soFile = File(modWorkDir, "lib/$abi/$nativeLib")
@@ -46,7 +45,6 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
                 }
             }
 
-            // Parsear y ejecutar declaraciones UI del script Lua (main.lua)
             val scriptFile = File(modWorkDir, entryScript)
             if (scriptFile.exists()) {
                 parseLuaUiScript(scriptFile.readText())
@@ -71,20 +69,16 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
         }
     }
     private fun parseLuaUiScript(luaCode: String) {
-        // Detectar ui.addFloatingButton("TEXTO", ...)
-        val btnRegex = Regex("""ui\.addFloatingButton\s*\(\s*"([^"]+)" """)
+        val btnRegex = Regex("""ui\.addFloatingButton\s*\(\s*"([^"]+)"""")
         btnRegex.findAll(luaCode).forEach { match ->
-            val btnLabel = match.groupValues[1]
-            addFloatingButton(btnLabel)
+            addFloatingButton(match.groupValues[1])
         }
 
-        // Detectar ui.createWindow("id", "Titulo", ...)
-        val winRegex = Regex("""ui\.createWindow\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)" """)
+        val winRegex = Regex("""ui\.createWindow\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"""")
         winRegex.findAll(luaCode).forEach { match ->
             createModWindow(match.groupValues[1], match.groupValues[2])
         }
 
-        // Detectar ui.addToggle("win_id", "Etiqueta", defaultBool, ...)
         val toggleRegex = Regex("""ui\.addToggle\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*(true|false)""")
         toggleRegex.findAll(luaCode).forEach { match ->
             addToggleToWindow(
@@ -94,7 +88,6 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
             )
         }
 
-        // Detectar ui.addSlider("win_id", "Etiqueta", min, max, defaultVal, ...)
         val sliderRegex = Regex("""ui\.addSlider\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)""")
         sliderRegex.findAll(luaCode).forEach { match ->
             addSliderToWindow(
@@ -106,8 +99,7 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
             )
         }
 
-        // Detectar ui.addButton("win_id", "Etiqueta", ...)
-        val actionBtnRegex = Regex("""ui\.addButton\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)" """)
+        val actionBtnRegex = Regex("""ui\.addButton\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"""")
         actionBtnRegex.findAll(luaCode).forEach { match ->
             addButtonToWindow(match.groupValues[1], match.groupValues[2])
         }
@@ -125,7 +117,7 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
                 setColor(Color.parseColor("#E8C547"))
                 setStroke(3, Color.WHITE)
             }
-            elevation = 20f
+            elevation = 30f
         }
 
         val params = FrameLayout.LayoutParams(
@@ -133,10 +125,9 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
             FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            setMargins(40, 40, 0, 0)
+            setMargins(48, 48, 0, 0)
         }
 
-        // Permitir arrastrar el botón flotante o tocarlo para abrir la ventana
         var dX = 0f
         var dY = 0f
         var startX = 0f
@@ -160,6 +151,7 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
                     if (!moved) {
                         windowsMap.values.firstOrNull()?.let { win ->
                             win.visibility = if (win.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                            win.bringToFront()
                         }
                     }
                     true
@@ -169,6 +161,7 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
         }
 
         overlayRoot.addView(btn, params)
+        btn.bringToFront()
     }
 
     private fun createModWindow(id: String, title: String) {
@@ -181,7 +174,7 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
                 setColor(Color.parseColor("#EE1C1B1F"))
                 setStroke(3, Color.parseColor("#E8C547"))
             }
-            elevation = 24f
+            elevation = 35f
         }
 
         val header = LinearLayout(activity).apply {
