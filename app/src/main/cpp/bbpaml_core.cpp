@@ -14,41 +14,40 @@ static bool g_noClip = false;
 static float g_walkSpeed = 16.0f;
 static bool g_hooksInstalled = false;
 
-// Offsets de campos de PlayerMovement (v0.14.7)
-constexpr uintptr_t OFF_WALK_SPEED  = 0x9C;
-constexpr uintptr_t OFF_RUN_SPEED   = 0xA0;
-constexpr uintptr_t OFF_STAMINA     = 0xA4;
-constexpr uintptr_t OFF_STAMINA_MAX = 0xB0;
+static size_t off_walkSpeed = 0;
+static size_t off_runSpeed = 0;
+static size_t off_stamina = 0;
+static size_t off_staminaMax = 0;
 
-// Estructura mínima de MethodInfo en Unity IL2CPP (el primer puntero es methodPointer)
 struct Il2CppMethodInfo {
     void* methodPointer;
 };
 
-// Tipos de funciones exportadas por libil2cpp.so
 typedef void* (*t_il2cpp_domain_get)();
 typedef void** (*t_il2cpp_domain_get_assemblies)(void* domain, size_t* size);
 typedef void* (*t_il2cpp_assembly_get_image)(void* assembly);
 typedef void* (*t_il2cpp_class_from_name)(void* image, const char* namespaze, const char* name);
+typedef void* (*t_il2cpp_class_get_field_from_name)(void* klass, const char* name);
+typedef size_t (*t_il2cpp_field_get_offset)(void* field);
 typedef Il2CppMethodInfo* (*t_il2cpp_class_get_method_from_name)(void* klass, const char* name, int argsCount);
 
-void (*orig_PlayerMovement_Update)(void* instance, void* method) = nullptr;
+void (*orig_StaminaUpdate)(void* instance, float unmodifiedSpeed, void* method) = nullptr;
 float (*orig_Baldi_get_Speed)(void* instance, void* method) = nullptr;
 
-void hook_PlayerMovement_Update(void* instance, void* method) {
+void hook_StaminaUpdate(void* instance, float unmodifiedSpeed, void* method) {
     if (instance != nullptr) {
         uintptr_t base = reinterpret_cast<uintptr_t>(instance);
-        *reinterpret_cast<float*>(base + OFF_WALK_SPEED) = g_walkSpeed;
-        *reinterpret_cast<float*>(base + OFF_RUN_SPEED)  = g_walkSpeed * 1.5f;
+        if (off_walkSpeed > 0) *reinterpret_cast<float*>(base + off_walkSpeed) = g_walkSpeed;
+        if (off_runSpeed > 0)  *reinterpret_cast<float*>(base + off_runSpeed)  = g_walkSpeed * 1.5f;
 
-        if (g_infiniteStamina) {
-            float maxStam = *reinterpret_cast<float*>(base + OFF_STAMINA_MAX);
+        if (g_infiniteStamina && off_stamina > 0) {
+            float maxStam = (off_staminaMax > 0) ? *reinterpret_cast<float*>(base + off_staminaMax) : 100.0f;
             if (maxStam <= 0.0f) maxStam = 100.0f;
-            *reinterpret_cast<float*>(base + OFF_STAMINA) = maxStam;
+            *reinterpret_cast<float*>(base + off_stamina) = maxStam;
         }
     }
-    if (orig_PlayerMovement_Update) {
-        orig_PlayerMovement_Update(instance, method);
+    if (orig_StaminaUpdate) {
+        orig_StaminaUpdate(instance, unmodifiedSpeed, method);
     }
 }
 
@@ -71,30 +70,21 @@ void installIl2CppSafeHooksThread() {
         if (il2cppHandle != nullptr) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
+    if (!il2cppHandle) return;
 
-    if (!il2cppHandle) {
-        LOGI("No se encontro libil2cpp.so cargado.");
-        return;
-    }
-
-    // Esperar a que Unity termine de inicializar el dominio de IL2CPP
-    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+    std::this_thread::sleep_for(std::chrono::milliseconds(3000));
 
     auto il2cpp_domain_get = (t_il2cpp_domain_get)dlsym(il2cppHandle, "il2cpp_domain_get");
     auto il2cpp_domain_get_assemblies = (t_il2cpp_domain_get_assemblies)dlsym(il2cppHandle, "il2cpp_domain_get_assemblies");
     auto il2cpp_assembly_get_image = (t_il2cpp_assembly_get_image)dlsym(il2cppHandle, "il2cpp_assembly_get_image");
     auto il2cpp_class_from_name = (t_il2cpp_class_from_name)dlsym(il2cppHandle, "il2cpp_class_from_name");
+    auto il2cpp_class_get_field_from_name = (t_il2cpp_class_get_field_from_name)dlsym(il2cppHandle, "il2cpp_class_get_field_from_name");
+    auto il2cpp_field_get_offset = (t_il2cpp_field_get_offset)dlsym(il2cppHandle, "il2cpp_field_get_offset");
     auto il2cpp_class_get_method_from_name = (t_il2cpp_class_get_method_from_name)dlsym(il2cppHandle, "il2cpp_class_get_method_from_name");
 
-    if (!il2cpp_domain_get || !il2cpp_domain_get_assemblies || !il2cpp_assembly_get_image ||
-        !il2cpp_class_from_name || !il2cpp_class_get_method_from_name) {
-        LOGI("Faltan simbolos exportados de IL2CPP.");
-        return;
-    }
+    if (!il2cpp_domain_get || !il2cpp_class_from_name || !il2cpp_class_get_method_from_name) return;
 
     void* domain = il2cpp_domain_get();
-    if (!domain) return;
-
     size_t assemblyCount = 0;
     void** assemblies = il2cpp_domain_get_assemblies(domain, &assemblyCount);
 
@@ -108,12 +98,24 @@ void installIl2CppSafeHooksThread() {
         if (!baldiClass) baldiClass = il2cpp_class_from_name(image, "", "Baldi");
     }
 
-    if (playerClass) {
-        Il2CppMethodInfo* updateMethod = il2cpp_class_get_method_from_name(playerClass, "Update", 0);
-        if (updateMethod && updateMethod->methodPointer) {
-            orig_PlayerMovement_Update = reinterpret_cast<void (*)(void*, void*)>(updateMethod->methodPointer);
-            updateMethod->methodPointer = reinterpret_cast<void*>(hook_PlayerMovement_Update);
-            LOGI("PlayerMovement.Update enganchado limpiamente.");
+    if (playerClass && il2cpp_class_get_field_from_name && il2cpp_field_get_offset) {
+        void* fWalk = il2cpp_class_get_field_from_name(playerClass, "walkSpeed");
+        void* fRun  = il2cpp_class_get_field_from_name(playerClass, "runSpeed");
+        void* fStam = il2cpp_class_get_field_from_name(playerClass, "stamina");
+        void* fMax  = il2cpp_class_get_field_from_name(playerClass, "staminaMax");
+
+        if (fWalk) off_walkSpeed  = il2cpp_field_get_offset(fWalk);
+        if (fRun)  off_runSpeed   = il2cpp_field_get_offset(fRun);
+        if (fStam) off_stamina    = il2cpp_field_get_offset(fStam);
+        if (fMax)  off_staminaMax = il2cpp_field_get_offset(fMax);
+
+        LOGI("Offsets PlayerMovement -> walk:0x%zx run:0x%zx stam:0x%zx", off_walkSpeed, off_runSpeed, off_stamina);
+
+        Il2CppMethodInfo* stamMethod = il2cpp_class_get_method_from_name(playerClass, "StaminaUpdate", 1);
+        if (stamMethod && stamMethod->methodPointer) {
+            orig_StaminaUpdate = reinterpret_cast<void (*)(void*, float, void*)>(stamMethod->methodPointer);
+            stamMethod->methodPointer = reinterpret_cast<void*>(hook_StaminaUpdate);
+            LOGI("PlayerMovement.StaminaUpdate enganchado con exito.");
         }
     }
 
@@ -122,7 +124,7 @@ void installIl2CppSafeHooksThread() {
         if (speedMethod && speedMethod->methodPointer) {
             orig_Baldi_get_Speed = reinterpret_cast<float (*)(void*, void*)>(speedMethod->methodPointer);
             speedMethod->methodPointer = reinterpret_cast<void*>(hook_Baldi_get_Speed);
-            LOGI("Baldi.get_Speed enganchado limpiamente.");
+            LOGI("Baldi.get_Speed enganchado con exito.");
         }
     }
 }
