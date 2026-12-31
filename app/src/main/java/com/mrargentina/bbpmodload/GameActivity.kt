@@ -23,6 +23,7 @@ class GameActivity : Activity() {
     private var gameAssets: AssetManager? = null
     private var targetAppInfo: ApplicationInfo? = null
     private var gameClassLoader: ClassLoader? = null
+    private var isolatedSaveDir: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,26 +37,26 @@ class GameActivity : Activity() {
         )
 
         val profileName = intent.getStringExtra("profile_name") ?: "Default"
-        val profileDir = File(File(filesDir, "profiles"), profileName)
-        val modsPath = File(profileDir, "mods").absolutePath
-        val savesPath = File(profileDir, "saves").absolutePath
+        val profileDir = File(File(super.getFilesDir(), "profiles"), profileName)
+        val modsDir = File(profileDir, "mods").apply { if (!exists()) mkdirs() }
+        val savesDir = File(profileDir, "saves").apply { if (!exists()) mkdirs() }
+        isolatedSaveDir = savesDir
 
-        NativeBridge.initLoader(modsPath, savesPath)
+        NativeBridge.initLoader(modsDir.absolutePath, savesDir.absolutePath)
 
         try {
-            launchExternalUnityGame("bbp.android.port")
+            launchExternalUnityGame("bbp.android.port", modsDir)
         } catch (e: Exception) {
             showCrashDetails(e)
         }
     }
 
-    private fun launchExternalUnityGame(targetPkg: String) {
+    private fun launchExternalUnityGame(targetPkg: String, modsDir: File) {
         val appInfo = packageManager.getApplicationInfo(targetPkg, 0)
         targetAppInfo = appInfo
         val apkPath = appInfo.sourceDir
         val nativeLibDir = appInfo.nativeLibraryDir
 
-        // 1. Registrar el APK original en AssetManager
         val assetManager = AssetManager::class.java.newInstance()
         val addAssetPath = AssetManager::class.java.getMethod("addAssetPath", String::class.java)
         addAssetPath.invoke(assetManager, apkPath)
@@ -70,7 +71,6 @@ class GameActivity : Activity() {
             super.getResources().configuration
         )
 
-        // 2. Usar PathClassLoader con nativeLibDir para que linker64 resuelva libmain/libunity/libil2cpp
         val fullDexPath = buildString {
             append(apkPath)
             appInfo.splitSourceDirs?.forEach { append(File.pathSeparator).append(it) }
@@ -81,7 +81,6 @@ class GameActivity : Activity() {
             super.getClassLoader()
         )
 
-        // 3. Instanciar UnityPlayer (Unity carga sus propias librerías desde nativeLibDir usando este ClassLoader)
         unityPlayerClass = gameClassLoader!!.loadClass("com.unity3d.player.UnityPlayer")
         val constructor = unityPlayerClass!!.getConstructor(Context::class.java)
         unityPlayerInstance = constructor.newInstance(this)
@@ -90,12 +89,26 @@ class GameActivity : Activity() {
         val rootContainer = FrameLayout(this).apply {
             addView(unityView)
         }
+
+        // Cargar mods .bbpaml activos y dibujar su interfaz flotante sobre Unity
+        val unpackCache = File(cacheDir, "unpacked_mods")
+        val runtime = ModRuntime(this, rootContainer)
+        runtime.loadActiveMods(modsDir, unpackCache, nativeLibDir)
+
         setContentView(rootContainer)
 
         unityPlayerClass!!.getMethod("requestFocus").invoke(unityPlayerInstance)
         unityPlayerClass!!.getMethod("windowFocusChanged", Boolean::class.javaPrimitiveType)
             .invoke(unityPlayerInstance, true)
     }
+    override fun getFilesDir(): File {
+        return isolatedSaveDir ?: super.getFilesDir()
+    }
+
+    override fun getExternalFilesDir(type: String?): File? {
+        return isolatedSaveDir ?: super.getExternalFilesDir(type)
+    }
+
     override fun getClassLoader(): ClassLoader {
         return gameClassLoader ?: super.getClassLoader()
     }
