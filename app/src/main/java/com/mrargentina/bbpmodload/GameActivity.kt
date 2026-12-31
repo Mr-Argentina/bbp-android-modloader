@@ -90,13 +90,11 @@ class GameActivity : Activity() {
             addView(unityView)
         }
 
-        // Cargar mods .bbpaml activos y dibujar su interfaz flotante sobre Unity
+        setContentView(rootContainer)
+
         val unpackCache = File(cacheDir, "unpacked_mods")
         val runtime = ModRuntime(this, rootContainer)
         runtime.loadActiveMods(modsDir, unpackCache, nativeLibDir)
-
-        setContentView(rootContainer)
-
         unityPlayerClass!!.getMethod("requestFocus").invoke(unityPlayerInstance)
         unityPlayerClass!!.getMethod("windowFocusChanged", Boolean::class.javaPrimitiveType)
             .invoke(unityPlayerInstance, true)
