@@ -4,8 +4,9 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <dlfcn.h>
+#include <cstdlib>
 #include <android/log.h>
+#include "And64InlineHook.hpp"
 
 #define LOG_TAG "BBPAML_Core"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
@@ -14,164 +15,98 @@ static bool g_infiniteStamina = false;
 static bool g_freezeBaldi = false;
 static bool g_noClip = false;
 static float g_walkSpeed = 16.0f;
-static bool g_initStarted = false;
+static bool g_hooksInstalled = false;
 
-// Tipos del API oficial de Unity IL2CPP
-typedef void* (*t_il2cpp_domain_get)();
-typedef void** (*t_il2cpp_domain_get_assemblies)(void* domain, size_t* size);
-typedef void* (*t_il2cpp_assembly_get_image)(void* assembly);
-typedef void* (*t_il2cpp_class_from_name)(void* image, const char* namespaze, const char* name);
-typedef void* (*t_il2cpp_class_get_type)(void* klass);
-typedef void* (*t_il2cpp_type_get_object)(void* type);
-typedef void* (*t_il2cpp_class_get_field_from_name)(void* klass, const char* name);
-typedef size_t (*t_il2cpp_field_get_offset)(void* field);
-typedef void* (*t_il2cpp_class_get_method_from_name)(void* klass, const char* name, int argsCount);
-typedef void* (*t_il2cpp_runtime_invoke)(void* method, void* obj, void** params, void** exc);
-typedef void* (*t_il2cpp_resolve_icall)(const char* name);
+// Offsets exactos extraidos de tu dump.cs (BB+ v0.14.7 arm64-v8a)
+constexpr uintptr_t RVA_PLAYER_UPDATE   = 0x1604280;
+constexpr uintptr_t RVA_BALDI_GET_SPEED = 0x15D5C2C;
 
-// Variables cacheadas de IL2CPP
-static t_il2cpp_runtime_invoke fn_runtime_invoke = nullptr;
-static void* m_FindObjectOfType = nullptr;
-static void* t_PlayerMovement = nullptr;
-static void* t_Baldi = nullptr;
+constexpr uintptr_t OFF_WALK_SPEED      = 0x9C;
+constexpr uintptr_t OFF_RUN_SPEED       = 0xA0;
+constexpr uintptr_t OFF_STAMINA         = 0xA4;
+constexpr uintptr_t OFF_STAMINA_MAX     = 0xB0;
 
-static size_t off_walkSpeed = 0;
-static size_t off_runSpeed = 0;
-static size_t off_stamina = 0;
-static size_t off_stamMax = 0;
+void (*orig_PlayerMovement_Update)(void* instance) = nullptr;
+float (*orig_Baldi_get_Speed)(void* instance) = nullptr;
 
-static void* g_cachedPlayer = nullptr;
-static int g_frameCounter = 0;
+void hook_PlayerMovement_Update(void* instance) {
+    if (instance != nullptr) {
+        uintptr_t base = reinterpret_cast<uintptr_t>(instance);
+        *reinterpret_cast<float*>(base + OFF_WALK_SPEED) = g_walkSpeed;
+        *reinterpret_cast<float*>(base + OFF_RUN_SPEED)  = g_walkSpeed * 1.5f;
 
-// Esta funcion corre SIEMPRE en el hilo principal de Unity
-void onUnityMainThreadTick() {
-    if (!fn_runtime_invoke || !m_FindObjectOfType || !t_PlayerMovement) return;
-
-    g_frameCounter++;
-    // Refrescar referencia del jugador cada 60 ticks (~1 segundo)
-    if (g_frameCounter >= 60 || g_cachedPlayer == nullptr) {
-        g_frameCounter = 0;
-        void* args[1] = { t_PlayerMovement };
-        void* exc = nullptr;
-        void* found = fn_runtime_invoke(m_FindObjectOfType, nullptr, args, &exc);
-        g_cachedPlayer = (exc == nullptr) ? found : nullptr;
-    }
-
-    if (g_cachedPlayer != nullptr) {
-        uintptr_t base = reinterpret_cast<uintptr_t>(g_cachedPlayer);
-        if (off_walkSpeed > 0) *reinterpret_cast<float*>(base + off_walkSpeed) = g_walkSpeed;
-        if (off_runSpeed > 0)  *reinterpret_cast<float*>(base + off_runSpeed)  = g_walkSpeed * 1.5f;
-
-        if (g_infiniteStamina && off_stamina > 0) {
-            float maxStam = (off_stamMax > 0) ? *reinterpret_cast<float*>(base + off_stamMax) : 100.0f;
+        if (g_infiniteStamina) {
+            float maxStam = *reinterpret_cast<float*>(base + OFF_STAMINA_MAX);
             if (maxStam <= 0.0f) maxStam = 100.0f;
-            *reinterpret_cast<float*>(base + off_stamina) = maxStam;
+            *reinterpret_cast<float*>(base + OFF_STAMINA) = maxStam;
         }
     }
-}
-// Hook ligero en UnityEngine.Time::get_deltaTime (sin trampolin ni instrucciones relativas)
-typedef float (*t_get_deltaTime)();
-static t_get_deltaTime orig_get_deltaTime = nullptr;
-
-float hook_get_deltaTime() {
-    onUnityMainThreadTick();
-    return orig_get_deltaTime ? orig_get_deltaTime() : 0.016f;
+    if (orig_PlayerMovement_Update) {
+        orig_PlayerMovement_Update(instance);
+    }
 }
 
-std::string findIl2CppFullPath() {
+float hook_Baldi_get_Speed(void* instance) {
+    if (g_freezeBaldi) {
+        return 0.0f;
+    }
+    return orig_Baldi_get_Speed ? orig_Baldi_get_Speed(instance) : 0.0f;
+}
+
+uintptr_t findLibraryBase(const char* libName) {
     FILE* fp = fopen("/proc/self/maps", "r");
-    if (!fp) return "";
+    if (!fp) return 0;
+
     char line[512];
-    std::string foundPath = "";
+    uintptr_t baseAddr = 0;
     while (fgets(line, sizeof(line), fp)) {
-        char* pathStart = strstr(line, "/");
-        if (pathStart && strstr(pathStart, "libil2cpp.so")) {
-            char* newline = strchr(pathStart, '\n');
-            if (newline) *newline = '\0';
-            foundPath = pathStart;
+        if (strstr(line, libName) && strstr(line, "r-xp")) {
+            baseAddr = static_cast<uintptr_t>(strtoull(line, nullptr, 16));
             break;
         }
     }
     fclose(fp);
-    return foundPath;
+    return baseAddr;
 }
 
-void setupSafeMainThreadHook() {
-    if (g_initStarted) return;
-    g_initStarted = true;
+void installSafeA64Hooks() {
+    if (g_hooksInstalled) return;
+    g_hooksInstalled = true;
 
-    std::string il2cppPath = "";
+    uintptr_t il2cppBase = 0;
     for (int i = 0; i < 60; i++) {
-        il2cppPath = findIl2CppFullPath();
-        if (!il2cppPath.empty()) break;
+        il2cppBase = findLibraryBase("libil2cpp.so");
+        if (il2cppBase != 0) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
-    if (il2cppPath.empty()) return;
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(3000));
-
-    void* handle = dlopen(il2cppPath.c_str(), RTLD_NOLOAD);
-    if (!handle) handle = dlopen(il2cppPath.c_str(), RTLD_LAZY);
-    if (!handle) return;
-
-    auto il2cpp_domain_get = (t_il2cpp_domain_get)dlsym(handle, "il2cpp_domain_get");
-    auto il2cpp_domain_get_assemblies = (t_il2cpp_domain_get_assemblies)dlsym(handle, "il2cpp_domain_get_assemblies");
-    auto il2cpp_assembly_get_image = (t_il2cpp_assembly_get_image)dlsym(handle, "il2cpp_assembly_get_image");
-    auto il2cpp_class_from_name = (t_il2cpp_class_from_name)dlsym(handle, "il2cpp_class_from_name");
-    auto il2cpp_class_get_type = (t_il2cpp_class_get_type)dlsym(handle, "il2cpp_class_get_type");
-    auto il2cpp_type_get_object = (t_il2cpp_type_get_object)dlsym(handle, "il2cpp_type_get_object");
-    auto il2cpp_class_get_field_from_name = (t_il2cpp_class_get_field_from_name)dlsym(handle, "il2cpp_class_get_field_from_name");
-    auto il2cpp_field_get_offset = (t_il2cpp_field_get_offset)dlsym(handle, "il2cpp_field_get_offset");
-    auto il2cpp_class_get_method_from_name = (t_il2cpp_class_get_method_from_name)dlsym(handle, "il2cpp_class_get_method_from_name");
-    auto il2cpp_resolve_icall = (t_il2cpp_resolve_icall)dlsym(handle, "il2cpp_resolve_icall");
-    fn_runtime_invoke = (t_il2cpp_runtime_invoke)dlsym(handle, "il2cpp_runtime_invoke");
-
-    if (!il2cpp_domain_get || !fn_runtime_invoke || !il2cpp_resolve_icall) return;
-
-    void* domain = il2cpp_domain_get();
-    size_t assemblyCount = 0;
-    void** assemblies = il2cpp_domain_get_assemblies(domain, &assemblyCount);
-
-    void* playerClass = nullptr;
-    void* unityObjClass = nullptr;
-
-    for (size_t i = 0; i < assemblyCount; i++) {
-        void* image = il2cpp_assembly_get_image(assemblies[i]);
-        if (!image) continue;
-        if (!playerClass) playerClass = il2cpp_class_from_name(image, "", "PlayerMovement");
-        if (!unityObjClass) unityObjClass = il2cpp_class_from_name(image, "UnityEngine", "Object");
+    if (il2cppBase == 0) {
+        LOGE("No se encontro libil2cpp.so en memoria.");
+        return;
     }
 
-    if (playerClass && unityObjClass) {
-        off_walkSpeed = il2cpp_field_get_offset(il2cpp_class_get_field_from_name(playerClass, "walkSpeed"));
-        off_runSpeed  = il2cpp_field_get_offset(il2cpp_class_get_field_from_name(playerClass, "runSpeed"));
-        off_stamina   = il2cpp_field_get_offset(il2cpp_class_get_field_from_name(playerClass, "stamina"));
-        off_stamMax   = il2cpp_field_get_offset(il2cpp_class_get_field_from_name(playerClass, "staminaMax"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+    LOGE("libil2cpp.so base: 0x%lx -> Instalando A64HookFunction...", (unsigned long)il2cppBase);
 
-        m_FindObjectOfType = il2cpp_class_get_method_from_name(unityObjClass, "FindObjectOfType", 1);
-        t_PlayerMovement = il2cpp_type_get_object(il2cpp_class_get_type(playerClass));
-
-        // Obtener el icall de Time::get_deltaTime y enlazarlo via MethodInfo de UnityEngine.Time
-        void* timeClass = nullptr;
-        for (size_t i = 0; i < assemblyCount; i++) {
-            void* image = il2cpp_assembly_get_image(assemblies[i]);
-            if (image && !timeClass) timeClass = il2cpp_class_from_name(image, "UnityEngine", "Time");
-        }
-        if (timeClass) {
-            void** deltaMethod = (void**)il2cpp_class_get_method_from_name(timeClass, "get_deltaTime", 0);
-            if (deltaMethod && *deltaMethod) {
-                orig_get_deltaTime = (t_get_deltaTime)(*deltaMethod);
-                *deltaMethod = (void*)hook_get_deltaTime;
-                LOGE("Hook seguro en Time.get_deltaTime activado en el hilo principal.");
-            }
-        }
-    }
+#if defined(__aarch64__)
+    A64HookFunction(
+        reinterpret_cast<void*>(il2cppBase + RVA_PLAYER_UPDATE),
+        reinterpret_cast<void*>(hook_PlayerMovement_Update),
+        reinterpret_cast<void**>(&orig_PlayerMovement_Update)
+    );
+    A64HookFunction(
+        reinterpret_cast<void*>(il2cppBase + RVA_BALDI_GET_SPEED),
+        reinterpret_cast<void*>(hook_Baldi_get_Speed),
+        reinterpret_cast<void**>(&orig_Baldi_get_Speed)
+    );
+    LOGE("A64HookFunction instalado en PlayerMovement y Baldi!");
+#endif
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_mrargentina_bbpmodload_NativeBridge_initLoader(
         JNIEnv* env, jobject, jstring modsPath, jstring savesPath) {
-    std::thread(setupSafeMainThreadHook).detach();
+    std::thread(installSafeA64Hooks).detach();
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -184,8 +119,6 @@ Java_com_mrargentina_bbpmodload_NativeBridge_onModToggle(
     if (feat.find("Stamina") != std::string::npos) g_infiniteStamina = enabled;
     else if (feat.find("Baldi") != std::string::npos) g_freezeBaldi = enabled;
     else if (feat.find("NoClip") != std::string::npos) g_noClip = enabled;
-
-    LOGE("Toggle [%s] -> %s", feat.c_str(), enabled ? "ON" : "OFF");
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -196,7 +129,6 @@ Java_com_mrargentina_bbpmodload_NativeBridge_onModSlider(
     env->ReleaseStringUTFChars(featureName, name);
 
     if (feat.find("Speed") != std::string::npos) g_walkSpeed = value;
-    LOGE("Slider [%s] -> %.2f", feat.c_str(), value);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -212,5 +144,4 @@ Java_com_mrargentina_bbpmodload_NativeBridge_onModAction(
         g_noClip = false;
         g_walkSpeed = 16.0f;
     }
-    LOGE("Action [%s]", act.c_str());
 }
