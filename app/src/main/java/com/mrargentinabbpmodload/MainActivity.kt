@@ -43,7 +43,11 @@ class MainActivity : Activity() {
 
         profilesDir = File(filesDir, "profiles")
         if (!profilesDir.exists()) profilesDir.mkdirs()
-        ensureProfileExists("Default")
+        val prefs = getSharedPreferences("bbp_launcher_prefs", MODE_PRIVATE)
+        if (!prefs.getBoolean("default_created", false)) {
+            ensureProfileExists("Default")
+            prefs.edit().putBoolean("default_created", true).apply()
+        }
 
         val mainLayout = RelativeLayout(this).apply {
             setBackgroundColor(Color.parseColor("#F7F6F2"))
