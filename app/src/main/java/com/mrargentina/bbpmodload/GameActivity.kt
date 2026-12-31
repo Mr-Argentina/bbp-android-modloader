@@ -12,7 +12,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import dalvik.system.DexClassLoader
+import dalvik.system.PathClassLoader
 import java.io.File
 
 class GameActivity : Activity() {
@@ -22,6 +22,7 @@ class GameActivity : Activity() {
     private var gameResources: Resources? = null
     private var gameAssets: AssetManager? = null
     private var targetAppInfo: ApplicationInfo? = null
+    private var gameClassLoader: ClassLoader? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,12 +55,10 @@ class GameActivity : Activity() {
         val apkPath = appInfo.sourceDir
         val nativeLibDir = appInfo.nativeLibraryDir
 
-        // Crear AssetManager directo con la ruta del APK de Baldi's Basics Plus
+        // 1. Registrar el APK original en AssetManager
         val assetManager = AssetManager::class.java.newInstance()
         val addAssetPath = AssetManager::class.java.getMethod("addAssetPath", String::class.java)
         addAssetPath.invoke(assetManager, apkPath)
-
-        // Agregar splits si el APK está dividido
         appInfo.splitSourceDirs?.forEach { splitPath ->
             addAssetPath.invoke(assetManager, splitPath)
         }
@@ -71,23 +70,19 @@ class GameActivity : Activity() {
             super.getResources().configuration
         )
 
-        val dexOutDir = File(cacheDir, "bbp_dex").apply { if (!exists()) mkdirs() }
-        val gameClassLoader = DexClassLoader(
-            apkPath,
-            dexOutDir.absolutePath,
+        // 2. Usar PathClassLoader con nativeLibDir para que linker64 resuelva libmain/libunity/libil2cpp
+        val fullDexPath = buildString {
+            append(apkPath)
+            appInfo.splitSourceDirs?.forEach { append(File.pathSeparator).append(it) }
+        }
+        gameClassLoader = PathClassLoader(
+            fullDexPath,
             nativeLibDir,
-            classLoader
+            super.getClassLoader()
         )
 
-        val libsToLoad = listOf("main", "unity", "il2cpp")
-        for (lib in libsToLoad) {
-            val libFile = File(nativeLibDir, "lib$lib.so")
-            if (libFile.exists()) {
-                System.load(libFile.absolutePath)
-            }
-        }
-
-        unityPlayerClass = gameClassLoader.loadClass("com.unity3d.player.UnityPlayer")
+        // 3. Instanciar UnityPlayer (Unity carga sus propias librerías desde nativeLibDir usando este ClassLoader)
+        unityPlayerClass = gameClassLoader!!.loadClass("com.unity3d.player.UnityPlayer")
         val constructor = unityPlayerClass!!.getConstructor(Context::class.java)
         unityPlayerInstance = constructor.newInstance(this)
 
@@ -101,8 +96,20 @@ class GameActivity : Activity() {
         unityPlayerClass!!.getMethod("windowFocusChanged", Boolean::class.javaPrimitiveType)
             .invoke(unityPlayerInstance, true)
     }
+    override fun getClassLoader(): ClassLoader {
+        return gameClassLoader ?: super.getClassLoader()
+    }
+
     override fun getPackageName(): String {
         return if (targetAppInfo != null) "bbp.android.port" else super.getPackageName()
+    }
+
+    override fun getPackageResourcePath(): String {
+        return targetAppInfo?.sourceDir ?: super.getPackageResourcePath()
+    }
+
+    override fun getPackageCodePath(): String {
+        return targetAppInfo?.sourceDir ?: super.getPackageCodePath()
     }
 
     override fun getApplicationInfo(): ApplicationInfo {
