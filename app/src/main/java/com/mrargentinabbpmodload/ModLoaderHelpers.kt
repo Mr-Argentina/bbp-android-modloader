@@ -253,12 +253,8 @@ fun MainActivity.showProfileOptions(profileName: String) {
             when (which) {
                 0 -> showEditProfileDialog(profileName)
                 2 -> {
-                    if (profileName == "Default") {
-                        Toast.makeText(this, "No se puede eliminar el perfil Default", Toast.LENGTH_SHORT).show()
-                    } else {
-                        File(profilesDir, profileName).deleteRecursively()
-                        renderHomeTab()
-                    }
+                    File(profilesDir, profileName).deleteRecursively()
+                    renderHomeTab()
                 }
             }
         }
