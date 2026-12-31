@@ -26,7 +26,7 @@ fun MainActivity.createProfileCard(profileName: String): RelativeLayout {
     }
 
     val img = ImageView(this).apply {
-        setImageResource(R.drawable.ic_launcher)
+        setImageResource(R.drawable.default_icon)
         scaleType = ImageView.ScaleType.FIT_CENTER
         setPadding(48, 48, 48, 84)
     }
@@ -350,22 +350,62 @@ fun MainActivity.launchProfile(profileName: String) {
 
     val config = loadProfileConfig(profileName)
     if (!config.optBoolean("save_prompt_shown", false)) {
+        val zarchiverUrl = "https://play." + "google" + ".com/store/apps/details?id=ru.zdevs.zarchiver"
+        val shizukuUrl = "https://" + "github" + ".com/RikkaApps/Shizuku/releases"
+
+        val fullText = "¿Deseas importar tu progreso guardado al perfil \"$profileName\"?\n\n" +
+            "Por seguridad de Android, usa ZArchiver y copia los archivos de Android/data/bbp.android.port/files a una carpeta en Download para cargarlos correctamente, si no puedes acceder a data usa Shizuku.\n\n" +
+            "⚠️ Aviso: Esta ventana solo aparecerá una única vez para este perfil."
+
+        val spannable = android.text.SpannableString(fullText)
+
+        // Enlace clicable en "ZArchiver"
+        val zStart = fullText.indexOf("ZArchiver")
+        if (zStart >= 0) {
+            spannable.setSpan(
+                object : android.text.style.ClickableSpan() {
+                    override fun onClick(widget: android.view.View) {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(zarchiverUrl)))
+                    }
+                },
+                zStart,
+                zStart + "ZArchiver".length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+
+        // Enlace clicable en "Shizuku"
+        val sStart = fullText.indexOf("Shizuku")
+        if (sStart >= 0) {
+            spannable.setSpan(
+                object : android.text.style.ClickableSpan() {
+                    override fun onClick(widget: android.view.View) {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(shizukuUrl)))
+                    }
+                },
+                sStart,
+                sStart + "Shizuku".length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+
+        val msgView = TextView(this).apply {
+            text = spannable
+            textSize = 15f
+            setPadding(56, 36, 56, 16)
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        }
+
         AlertDialog.Builder(this)
             .setTitle("Importar progreso guardado")
-            .setMessage(
-                "Se detectó la ruta de datos de Baldi's Basics Plus (/Android/data/bbp.android.port/files).\n\n" +
-                "¿Deseas permitir cargar tu progreso guardado en el perfil \"$profileName\"?\n\n" +
-                "⚠️ Aviso: Esta ventana solo aparecerá una única vez para este perfil."
-            )
+            .setView(msgView)
             .setCancelable(false)
-            .setPositiveButton("Permitir") { _, _ ->
+            .setPositiveButton("Seleccionar archivos") { _, _ ->
                 pendingProfileForSave = profileName
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                    val initialUri = Uri.parse(
-                        "content://com.android.externalstorage.documents/document/primary%3AAndroid%2Fdata%2Fbbp.android.port%2Ffiles"
-                    )
-                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
                 try {
                     startActivityForResult(intent, safRequestCode)
@@ -373,11 +413,14 @@ fun MainActivity.launchProfile(profileName: String) {
                     Toast.makeText(this, "No se pudo abrir el selector: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
-            .setNegativeButton("Rechazar") { _, _ ->
+            .setNegativeButton("Iniciar partida nueva") { _, _ ->
                 config.put("save_prompt_shown", true)
                 config.put("save_imported", false)
                 saveProfileConfig(profileName, config)
-                Toast.makeText(this, "Permiso rechazado. El perfil iniciará con partida nueva.", Toast.LENGTH_LONG).show()
+                val intent = Intent(this, GameActivity::class.java).apply {
+                    putExtra("profile_name", profileName)
+                }
+                startActivity(intent)
             }
             .show()
     } else {
@@ -392,35 +435,54 @@ fun MainActivity.handleActivityResult(requestCode: Int, resultCode: Int, data: I
     if (requestCode == safRequestCode) {
         val profileName = pendingProfileForSave ?: return
         val config = loadProfileConfig(profileName)
+        val destSavesDir = File(File(profilesDir, profileName), "saves")
+        if (!destSavesDir.exists()) destSavesDir.mkdirs()
 
-        if (resultCode == Activity.RESULT_OK && data?.data != null) {
-            val pickedDir = DocumentFile.fromTreeUri(this, data.data!!)
-            val destSavesDir = File(File(profilesDir, profileName), "saves")
-            if (!destSavesDir.exists()) destSavesDir.mkdirs()
+        var copiedFiles = 0
 
-            var copiedFiles = 0
-            pickedDir?.listFiles()?.forEach { docFile ->
-                if (docFile.isFile && docFile.name != null) {
-                    val outFile = File(destSavesDir, docFile.name!!)
-                    contentResolver.openInputStream(docFile.uri)?.use { input ->
-                        outFile.outputStream().use { output ->
+        if (resultCode == Activity.RESULT_OK && data != null) {
+            val clipData = data.clipData
+            if (clipData != null) {
+                for (i in 0 until clipData.itemCount) {
+                    val uri = clipData.getItemAt(i).uri
+                    val docFile = DocumentFile.fromSingleUri(this, uri)
+                    val name = docFile?.name ?: continue
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        File(destSavesDir, name).outputStream().use { output ->
                             input.copyTo(output)
                             copiedFiles++
                         }
                     }
                 }
+            } else if (data.data != null) {
+                val uri = data.data!!
+                val docFile = DocumentFile.fromSingleUri(this, uri)
+                val name = docFile?.name ?: "save_data"
+                contentResolver.openInputStream(uri)?.use { input ->
+                    File(destSavesDir, name).outputStream().use { output ->
+                        input.copyTo(output)
+                        copiedFiles++
+                    }
+                }
             }
-            config.put("save_prompt_shown", true)
-            config.put("save_imported", copiedFiles > 0)
-            saveProfileConfig(profileName, config)
-            Toast.makeText(this, "Progreso importado ($copiedFiles archivos) para $profileName.", Toast.LENGTH_LONG).show()
-        } else {
-            config.put("save_prompt_shown", true)
-            config.put("save_imported", false)
-            saveProfileConfig(profileName, config)
-            Toast.makeText(this, "Importación cancelada para $profileName.", Toast.LENGTH_SHORT).show()
         }
+
+        config.put("save_prompt_shown", true)
+        config.put("save_imported", copiedFiles > 0)
+        saveProfileConfig(profileName, config)
+
+        val msg = if (copiedFiles > 0) {
+            "Progreso importado ($copiedFiles archivos) y bloqueado para $profileName."
+        } else {
+            "Iniciando $profileName con partida nueva."
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         pendingProfileForSave = null
+
+        val gameIntent = Intent(this, GameActivity::class.java).apply {
+            putExtra("profile_name", profileName)
+        }
+        startActivity(gameIntent)
     }
 
     if (requestCode == importModRequestCode && resultCode == Activity.RESULT_OK && data?.data != null) {
