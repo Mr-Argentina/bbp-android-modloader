@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <dlfcn.h>
 #include <android/log.h>
 #include "And64InlineHook.hpp"
 
@@ -16,16 +17,22 @@ static bool g_freezeBaldi = false;
 static bool g_noClip = false;
 static float g_walkSpeed = 16.0f;
 static bool g_hooksInstalled = false;
-static int g_hookStatus = 0; // 0 = buscando, 1 = OK, -1 = no encontrado
+static int g_hookStatus = 0;
 
 // Offsets de BB+ v0.14.7 (arm64-v8a)
 constexpr uintptr_t RVA_PLAYER_UPDATE   = 0x1604280;
 constexpr uintptr_t RVA_BALDI_GET_SPEED = 0x15D5C2C;
 
+constexpr uintptr_t OFF_CHAR_CONTROLLER = 0x28;
 constexpr uintptr_t OFF_WALK_SPEED      = 0x9C;
 constexpr uintptr_t OFF_RUN_SPEED       = 0xA0;
 constexpr uintptr_t OFF_STAMINA         = 0xA4;
 constexpr uintptr_t OFF_STAMINA_MAX     = 0xB0;
+
+// Funciones internas de Unity
+typedef void* (*t_il2cpp_resolve_icall)(const char* name);
+typedef void (*t_Collider_set_enabled)(void* collider, bool value);
+static t_Collider_set_enabled fn_Collider_set_enabled = nullptr;
 
 void (*orig_PlayerMovement_Update)(void* instance) = nullptr;
 float (*orig_Baldi_get_Speed)(void* instance) = nullptr;
@@ -41,6 +48,14 @@ void hook_PlayerMovement_Update(void* instance) {
             if (maxStam <= 0.0f) maxStam = 100.0f;
             *reinterpret_cast<float*>(base + OFF_STAMINA) = maxStam;
         }
+
+        // Activar o desactivar colisiones (NoClip) usando el CharacterController (0x28)
+        if (fn_Collider_set_enabled != nullptr) {
+            void* cc = *reinterpret_cast<void**>(base + OFF_CHAR_CONTROLLER);
+            if (cc != nullptr) {
+                fn_Collider_set_enabled(cc, !g_noClip);
+            }
+        }
     }
     if (orig_PlayerMovement_Update) {
         orig_PlayerMovement_Update(instance);
@@ -54,8 +69,7 @@ float hook_Baldi_get_Speed(void* instance) {
     return orig_Baldi_get_Speed ? orig_Baldi_get_Speed(instance) : 0.0f;
 }
 
-// Busca la direccion base real (offset 00000000 en /proc/self/maps)
-uintptr_t findTrueLibraryBase(const char* libName) {
+uintptr_t findTrueLibraryBase(const char* libName, std::string& outFullPath) {
     FILE* fp = fopen("/proc/self/maps", "r");
     if (!fp) return 0;
 
@@ -64,6 +78,12 @@ uintptr_t findTrueLibraryBase(const char* libName) {
     while (fgets(line, sizeof(line), fp)) {
         if (strstr(line, libName) && strstr(line, " 00000000 ")) {
             baseAddr = static_cast<uintptr_t>(strtoull(line, nullptr, 16));
+            char* pathStart = strstr(line, "/");
+            if (pathStart) {
+                char* newline = strchr(pathStart, '\n');
+                if (newline) *newline = '\0';
+                outFullPath = pathStart;
+            }
             break;
         }
     }
@@ -76,8 +96,9 @@ void installSafeA64Hooks() {
     g_hooksInstalled = true;
 
     uintptr_t il2cppBase = 0;
+    std::string il2cppPath = "";
     for (int i = 0; i < 60; i++) {
-        il2cppBase = findTrueLibraryBase("libil2cpp.so");
+        il2cppBase = findTrueLibraryBase("libil2cpp.so", il2cppPath);
         if (il2cppBase != 0) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
@@ -88,6 +109,17 @@ void installSafeA64Hooks() {
     }
 
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+
+    // Resolver UnityEngine.Collider::set_enabled para NoClip
+    if (!il2cppPath.empty()) {
+        void* handle = dlopen(il2cppPath.c_str(), RTLD_NOLOAD);
+        if (handle) {
+            auto resolve_icall = (t_il2cpp_resolve_icall)dlsym(handle, "il2cpp_resolve_icall");
+            if (resolve_icall) {
+                fn_Collider_set_enabled = (t_Collider_set_enabled)resolve_icall("UnityEngine.Collider::set_enabled");
+            }
+        }
+    }
 
 #if defined(__aarch64__)
     A64HookFunction(
