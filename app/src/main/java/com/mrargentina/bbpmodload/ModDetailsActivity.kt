@@ -85,7 +85,7 @@ class ModDetailsActivity : Activity() {
         }
 
         val iconView = ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher)
+            setImageResource(R.drawable.default_icon)
             layoutParams = LinearLayout.LayoutParams(170, 170).apply { rightMargin = 28 }
         }
         // Intentar cargar icon.png remoto si existe
