@@ -100,3 +100,87 @@ class InGameConsoleOverlay(private val activity: Activity, private val root: Fra
         bottomControls.addView(spacer)
         bottomControls.addView(btnTabBbpaml)
         bottomControls.addView(btnTabUnity)
+        val bottomParams = RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.MATCH_PARENT,
+            RelativeLayout.LayoutParams.WRAP_CONTENT
+        ).apply { addRule(RelativeLayout.ALIGN_PARENT_BOTTOM) }
+
+        val scrollParams = RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.MATCH_PARENT,
+            RelativeLayout.LayoutParams.MATCH_PARENT
+        ).apply { addRule(RelativeLayout.ABOVE, bottomControls.id) }
+
+        consolePanel.addView(bottomControls, bottomParams)
+        consolePanel.addView(logScroll, scrollParams)
+        root.addView(consolePanel, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+
+        val floatingIcon = ImageView(activity).apply {
+            setImageResource(R.drawable.ic_launcher)
+            setPadding(10, 10, 10, 10)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#CC1C1B1F"))
+                setStroke(3, Color.parseColor("#E8C547"))
+            }
+            elevation = 45f
+        }
+
+        var dX = 0f
+        var dY = 0f
+        var startX = 0f
+        var startY = 0f
+        floatingIcon.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX
+                    startY = event.rawY
+                    dX = v.x - event.rawX
+                    dY = v.y - event.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    v.x = event.rawX + dX
+                    v.y = event.rawY + dY
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val moved = Math.abs(event.rawX - startX) > 15 || Math.abs(event.rawY - startY) > 15
+                    if (!moved) {
+                        isConsoleOpen = !isConsoleOpen
+                        consolePanel.visibility = if (isConsoleOpen) View.VISIBLE else View.GONE
+                        if (isConsoleOpen) {
+                            consolePanel.bringToFront()
+                            floatingIcon.bringToFront()
+                            refreshLogs()
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        val iconParams = FrameLayout.LayoutParams(110, 110).apply {
+            gravity = Gravity.TOP or Gravity.START
+            setMargins(36, 130, 0, 0)
+        }
+        root.addView(floatingIcon, iconParams)
+        floatingIcon.bringToFront()
+
+        handler.post(object : Runnable {
+            override fun run() {
+                if (isConsoleOpen) refreshLogs()
+                handler.postDelayed(this, 800)
+            }
+        })
+    }
+
+    private fun refreshLogs() {
+        val text = AppLogger.getLogs(currentFilter)
+        logTextView.text = if (text.isEmpty()) "[Esperando registros de $currentFilter...]" else text
+        logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+}
