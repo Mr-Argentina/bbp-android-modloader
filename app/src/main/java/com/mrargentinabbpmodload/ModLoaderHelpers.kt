@@ -568,3 +568,28 @@ fun MainActivity.saveProfileConfig(name: String, json: JSONObject) {
     val file = File(File(profilesDir, name), "profile.json")
     file.writeText(json.toString(2))
 }
+fun MainActivity.showLauncherSettingsDialog() {
+    val prefs = getSharedPreferences("bbp_launcher_prefs", android.content.Context.MODE_PRIVATE)
+    val currentState = prefs.getBoolean("show_ingame_log_btn", true)
+
+    val container = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(48, 32, 48, 24)
+    }
+
+    val swLogs = Switch(this).apply {
+        text = "Mostrar Botón de Logs En-el-Juego\nMuestra el botón flotante de consola BBPAML/Unity"
+        isChecked = currentState
+        textSize = 15f
+        setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("show_ingame_log_btn", checked).apply()
+        }
+    }
+    container.addView(swLogs)
+
+    AlertDialog.Builder(this)
+        .setTitle("Ajustes de BB+ ModLoader")
+        .setView(container)
+        .setPositiveButton("Listo", null)
+        .show()
+}
