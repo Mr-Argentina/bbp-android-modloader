@@ -74,9 +74,6 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        topBar.addView(appIcon)
-        topBar.addView(appTitle)
-
         val btnSettings = TextView(this).apply {
             text = "⚙️"
             textSize = 22f
