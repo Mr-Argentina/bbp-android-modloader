@@ -1,6 +1,7 @@
 package com.mrargentina.bbpmodload
 
 import android.app.Activity
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -15,10 +16,14 @@ import java.util.zip.ZipInputStream
 class ModRuntime(private val activity: Activity, private val overlayRoot: FrameLayout) {
 
     private val windowsMap = mutableMapOf<String, LinearLayout>()
-    private val toggleStates = mutableMapOf<String, Boolean>()
-    private val sliderValues = mutableMapOf<String, Float>()
+    private var currentModsDir: File? = null
+    private var currentCacheDir: File? = null
+    private var floatingBtnIndex = 0
 
     fun loadActiveMods(modsDir: File, cacheUnpackDir: File, nativeLibDir: String) {
+        currentModsDir = modsDir
+        currentCacheDir = cacheUnpackDir
+
         if (cacheUnpackDir.exists()) cacheUnpackDir.deleteRecursively()
         cacheUnpackDir.mkdirs()
 
@@ -32,8 +37,12 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
 
             val modJsonFile = File(modWorkDir, "mod.json")
             val modMeta = if (modJsonFile.exists()) JSONObject(modJsonFile.readText()) else JSONObject()
+            val modName = modMeta.optString("name", bbpamlFile.name)
+            val modVer = modMeta.optString("version", "1.0.0")
             val entryScript = modMeta.optString("entry", "main.lua")
             val nativeLib = modMeta.optString("native_lib", "")
+
+            AppLogger.logBbpaml("Cargando mod: $modName (v$modVer)")
 
             if (nativeLib.isNotEmpty()) {
                 val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
@@ -41,7 +50,10 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
                 if (soFile.exists()) {
                     try {
                         System.load(soFile.absolutePath)
-                    } catch (_: Exception) { }
+                        AppLogger.logBbpaml("Libreria nativa cargada: $nativeLib")
+                    } catch (e: Exception) {
+                        AppLogger.logBbpaml("Error cargando $nativeLib: ${e.message}")
+                    }
                 }
             }
 
@@ -69,14 +81,17 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
         }
     }
     private fun parseLuaUiScript(luaCode: String) {
-        val btnRegex = Regex("""ui\.addFloatingButton\s*\(\s*"([^"]+)"""")
-        btnRegex.findAll(luaCode).forEach { match ->
-            addFloatingButton(match.groupValues[1])
-        }
+        var createdWindowId: String? = null
 
         val winRegex = Regex("""ui\.createWindow\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"""")
         winRegex.findAll(luaCode).forEach { match ->
+            createdWindowId = match.groupValues[1]
             createModWindow(match.groupValues[1], match.groupValues[2])
+        }
+
+        val btnRegex = Regex("""ui\.addFloatingButton\s*\(\s*"([^"]+)"""")
+        btnRegex.findAll(luaCode).forEach { match ->
+            addFloatingButton(match.groupValues[1], createdWindowId)
         }
 
         val toggleRegex = Regex("""ui\.addToggle\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*(true|false)""")
@@ -103,9 +118,15 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
         actionBtnRegex.findAll(luaCode).forEach { match ->
             addButtonToWindow(match.groupValues[1], match.groupValues[2])
         }
+
+        val modListRegex = Regex("""ui\.addModList\s*\(\s*"([^"]+)"""")
+        modListRegex.findAll(luaCode).forEach { match ->
+            populateModListInWindow(match.groupValues[1])
+        }
     }
 
-    private fun addFloatingButton(label: String) {
+    private fun addFloatingButton(label: String, targetWindowId: String?) {
+        val offsetIndex = floatingBtnIndex++
         val btn = TextView(activity).apply {
             text = label
             textSize = 13f
@@ -125,7 +146,7 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
             FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            setMargins(48, 48, 0, 0)
+            setMargins(48 + (offsetIndex * 230), 36, 0, 0)
         }
 
         var dX = 0f
@@ -149,9 +170,10 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
                 MotionEvent.ACTION_UP -> {
                     val moved = Math.abs(event.rawX - startX) > 15 || Math.abs(event.rawY - startY) > 15
                     if (!moved) {
-                        windowsMap.values.firstOrNull()?.let { win ->
-                            win.visibility = if (win.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                            win.bringToFront()
+                        val win = if (targetWindowId != null) windowsMap[targetWindowId] else windowsMap.values.firstOrNull()
+                        win?.let {
+                            it.visibility = if (it.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                            it.bringToFront()
                         }
                     }
                     true
@@ -207,17 +229,14 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
         winCard.addView(header)
         winCard.addView(contentScroll)
 
-        val params = FrameLayout.LayoutParams(680, 540).apply {
+        val params = FrameLayout.LayoutParams(700, 540).apply {
             gravity = Gravity.CENTER
         }
         overlayRoot.addView(winCard, params)
         windowsMap[id] = winCard
     }
-
     private fun addToggleToWindow(winId: String, label: String, defaultVal: Boolean) {
         val items = windowsMap[winId]?.findViewWithTag<LinearLayout>("items") ?: return
-        toggleStates[label] = defaultVal
-
         val sw = Switch(activity).apply {
             text = label
             isChecked = defaultVal
@@ -225,7 +244,7 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
             textSize = 14f
             setPadding(0, 12, 0, 12)
             setOnCheckedChangeListener { _, checked ->
-                toggleStates[label] = checked
+                AppLogger.logBbpaml("Toggle [$label] -> $checked")
                 NativeBridge.onModToggle(label, checked)
             }
         }
@@ -234,8 +253,6 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
 
     private fun addSliderToWindow(winId: String, label: String, min: Float, max: Float, def: Float) {
         val items = windowsMap[winId]?.findViewWithTag<LinearLayout>("items") ?: return
-        sliderValues[label] = def
-
         val lbl = TextView(activity).apply {
             text = "$label: ${def.toInt()}"
             setTextColor(Color.WHITE)
@@ -250,7 +267,6 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     val realVal = min + p
                     lbl.text = "$label: ${realVal.toInt()}"
-                    sliderValues[label] = realVal
                     NativeBridge.onModSlider(label, realVal)
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -276,8 +292,66 @@ class ModRuntime(private val activity: Activity, private val overlayRoot: FrameL
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = 12 }
-            setOnClickListener { NativeBridge.onModAction(label) }
+            setOnClickListener {
+                AppLogger.logBbpaml("Accion [$label]")
+                NativeBridge.onModAction(label)
+            }
         }
         items.addView(btn)
+    }
+
+    private fun populateModListInWindow(winId: String) {
+        val items = windowsMap[winId]?.findViewWithTag<LinearLayout>("items") ?: return
+        val modsDir = currentModsDir ?: return
+        val cacheDir = currentCacheDir ?: return
+
+        val allMods = modsDir.listFiles()?.filter {
+            it.isFile && (it.name.endsWith(".bbpaml") || it.name.endsWith(".bbpaml.disabled"))
+        }?.sortedBy { it.name } ?: emptyList()
+
+        allMods.forEach { file ->
+            val isEnabled = file.name.endsWith(".bbpaml")
+            val cleanId = file.name.removeSuffix(".disabled").removeSuffix(".bbpaml")
+            val metaFile = File(File(cacheDir, cleanId), "mod.json")
+            val meta = if (metaFile.exists()) JSONObject(metaFile.readText()) else JSONObject()
+            val title = meta.optString("name", cleanId)
+            val ver = meta.optString("version", "1.0.0")
+
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(8, 10, 8, 10)
+            }
+
+            val iconImg = ImageView(activity).apply {
+                setImageResource(R.drawable.default_icon)
+                val iconFile = File(File(cacheDir, cleanId), meta.optString("icon", "icon.png"))
+                if (iconFile.exists()) {
+                    BitmapFactory.decodeFile(iconFile.absolutePath)?.let { setImageBitmap(it) }
+                }
+                layoutParams = LinearLayout.LayoutParams(56, 56).apply { rightMargin = 16 }
+            }
+
+            val sw = Switch(activity).apply {
+                text = "$title (v$ver)"
+                isChecked = isEnabled
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnCheckedChangeListener { _, checked ->
+                    val baseName = file.name.removeSuffix(".disabled")
+                    val target = File(modsDir, if (checked) baseName else "$baseName.disabled")
+                    val current = if (File(modsDir, baseName).exists()) File(modsDir, baseName) else File(modsDir, "$baseName.disabled")
+                    if (current.exists() && current != target) {
+                        current.renameTo(target)
+                        Toast.makeText(activity, "Reinicia el juego para aplicar", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
+            row.addView(iconImg)
+            row.addView(sw)
+            items.addView(row)
+        }
     }
 }
