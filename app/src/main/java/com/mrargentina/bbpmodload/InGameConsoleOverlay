@@ -1,0 +1,102 @@
+package com.mrargentina.bbpmodload
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.*
+
+class InGameConsoleOverlay(private val activity: Activity, private val root: FrameLayout) {
+
+    private var currentFilter = "BBPAML"
+    private lateinit var logTextView: TextView
+    private lateinit var logScroll: ScrollView
+    private val handler = Handler(Looper.getMainLooper())
+    private var isConsoleOpen = false
+
+    fun attach() {
+        val prefs = activity.getSharedPreferences("bbp_launcher_prefs", Activity.MODE_PRIVATE)
+        if (!prefs.getBoolean("show_ingame_log_btn", true)) return
+
+        AppLogger.startUnityLogcatCapture()
+
+        val consolePanel = RelativeLayout(activity).apply {
+            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#D9121212"))
+            setPadding(24, 24, 24, 24)
+            elevation = 50f
+        }
+
+        logScroll = ScrollView(activity).apply {
+            id = View.generateViewId()
+        }
+        logTextView = TextView(activity).apply {
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#E0E0E0"))
+        }
+        logScroll.addView(logTextView)
+
+        val bottomControls = LinearLayout(activity).apply {
+            id = View.generateViewId()
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 12, 0, 0)
+        }
+
+        val btnClose = Button(activity).apply {
+            text = "Cerrar"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#333333"))
+            setOnClickListener {
+                isConsoleOpen = false
+                consolePanel.visibility = View.GONE
+            }
+        }
+
+        val spacer = View(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        }
+
+        val btnTabBbpaml = Button(activity).apply {
+            text = "BBPAML"
+            isAllCaps = false
+            setTextColor(Color.BLACK)
+            setBackgroundColor(Color.parseColor("#E8C547"))
+        }
+
+        val btnTabUnity = Button(activity).apply {
+            text = "Unity"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#2A2A2A"))
+        }
+
+        btnTabBbpaml.setOnClickListener {
+            currentFilter = "BBPAML"
+            btnTabBbpaml.setBackgroundColor(Color.parseColor("#E8C547"))
+            btnTabBbpaml.setTextColor(Color.BLACK)
+            btnTabUnity.setBackgroundColor(Color.parseColor("#2A2A2A"))
+            btnTabUnity.setTextColor(Color.WHITE)
+            refreshLogs()
+        }
+
+        btnTabUnity.setOnClickListener {
+            currentFilter = "Unity"
+            btnTabUnity.setBackgroundColor(Color.parseColor("#E8C547"))
+            btnTabUnity.setTextColor(Color.BLACK)
+            btnTabBbpaml.setBackgroundColor(Color.parseColor("#2A2A2A"))
+            btnTabBbpaml.setTextColor(Color.WHITE)
+            refreshLogs()
+        }
+
+        bottomControls.addView(btnClose)
+        bottomControls.addView(spacer)
+        bottomControls.addView(btnTabBbpaml)
+        bottomControls.addView(btnTabUnity)
