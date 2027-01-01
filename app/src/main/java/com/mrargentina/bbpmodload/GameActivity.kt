@@ -95,6 +95,7 @@ class GameActivity : Activity() {
         val unpackCache = File(cacheDir, "unpacked_mods")
         val runtime = ModRuntime(this, rootContainer)
         runtime.loadActiveMods(modsDir, unpackCache, nativeLibDir)
+        InGameConsoleOverlay(this, rootContainer).attach()
         unityPlayerClass!!.getMethod("requestFocus").invoke(unityPlayerInstance)
         unityPlayerClass!!.getMethod("windowFocusChanged", Boolean::class.javaPrimitiveType)
             .invoke(unityPlayerInstance, true)
