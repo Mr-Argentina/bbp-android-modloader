@@ -29,10 +29,9 @@ constexpr uintptr_t OFF_RUN_SPEED       = 0xA0;
 constexpr uintptr_t OFF_STAMINA         = 0xA4;
 constexpr uintptr_t OFF_STAMINA_MAX     = 0xB0;
 
-// Funciones internas de Unity
 typedef void* (*t_il2cpp_resolve_icall)(const char* name);
-typedef void (*t_Collider_set_enabled)(void* collider, bool value);
-static t_Collider_set_enabled fn_Collider_set_enabled = nullptr;
+typedef void (*t_CC_set_detectCollisions)(void* cc, bool value);
+static t_CC_set_detectCollisions fn_CC_set_detectCollisions = nullptr;
 
 void (*orig_PlayerMovement_Update)(void* instance) = nullptr;
 float (*orig_Baldi_get_Speed)(void* instance) = nullptr;
@@ -49,11 +48,10 @@ void hook_PlayerMovement_Update(void* instance) {
             *reinterpret_cast<float*>(base + OFF_STAMINA) = maxStam;
         }
 
-        // Activar o desactivar colisiones (NoClip) usando el CharacterController (0x28)
-        if (fn_Collider_set_enabled != nullptr) {
+        if (fn_CC_set_detectCollisions != nullptr) {
             void* cc = *reinterpret_cast<void**>(base + OFF_CHAR_CONTROLLER);
             if (cc != nullptr) {
-                fn_Collider_set_enabled(cc, !g_noClip);
+                fn_CC_set_detectCollisions(cc, !g_noClip);
             }
         }
     }
@@ -68,7 +66,6 @@ float hook_Baldi_get_Speed(void* instance) {
     }
     return orig_Baldi_get_Speed ? orig_Baldi_get_Speed(instance) : 0.0f;
 }
-
 uintptr_t findTrueLibraryBase(const char* libName, std::string& outFullPath) {
     FILE* fp = fopen("/proc/self/maps", "r");
     if (!fp) return 0;
@@ -110,13 +107,12 @@ void installSafeA64Hooks() {
 
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
 
-    // Resolver UnityEngine.Collider::set_enabled para NoClip
     if (!il2cppPath.empty()) {
         void* handle = dlopen(il2cppPath.c_str(), RTLD_NOLOAD);
         if (handle) {
             auto resolve_icall = (t_il2cpp_resolve_icall)dlsym(handle, "il2cpp_resolve_icall");
             if (resolve_icall) {
-                fn_Collider_set_enabled = (t_Collider_set_enabled)resolve_icall("UnityEngine.Collider::set_enabled");
+                fn_CC_set_detectCollisions = (t_CC_set_detectCollisions)resolve_icall("UnityEngine.CharacterController::set_detectCollisions");
             }
         }
     }
@@ -133,6 +129,7 @@ void installSafeA64Hooks() {
         reinterpret_cast<void**>(&orig_Baldi_get_Speed)
     );
     g_hookStatus = 1;
+    LOGE("Hooks IL2CPP (Speed, Stamina, Freeze Baldi, NoClip) activos.");
 #endif
 }
 
