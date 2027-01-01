@@ -77,6 +77,17 @@ class MainActivity : Activity() {
         topBar.addView(appIcon)
         topBar.addView(appTitle)
 
+        val btnSettings = TextView(this).apply {
+            text = "⚙️"
+            textSize = 22f
+            setPadding(20, 8, 8, 8)
+            setOnClickListener { showLauncherSettingsDialog() }
+        }
+
+        topBar.addView(appIcon)
+        topBar.addView(appTitle)
+        topBar.addView(btnSettings)
+
         val topParams = RelativeLayout.LayoutParams(
             RelativeLayout.LayoutParams.MATCH_PARENT,
             RelativeLayout.LayoutParams.WRAP_CONTENT
