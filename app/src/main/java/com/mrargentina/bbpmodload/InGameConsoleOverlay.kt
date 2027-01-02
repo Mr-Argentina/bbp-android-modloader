@@ -118,13 +118,13 @@ class InGameConsoleOverlay(private val activity: Activity, private val root: Fra
         ))
 
         val floatingIcon = ImageView(activity).apply {
-            setImageResource(R.drawable.ic_launcher)
-            setPadding(10, 10, 10, 10)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#CC1C1B1F"))
-                setStroke(3, Color.parseColor("#E8C547"))
-            }
+            try {
+                val ownRes = activity.packageManager.getResourcesForApplication("com.mrargentina.bbpmodload")
+                val resId = ownRes.getIdentifier("ic_launcher", "drawable", "com.mrargentina.bbpmodload")
+                if (resId != 0) setImageDrawable(ownRes.getDrawable(resId, null))
+            } catch (_: Exception) { }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            alpha = 0.75f
             elevation = 45f
         }
 
